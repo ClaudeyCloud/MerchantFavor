@@ -20,6 +20,7 @@ local function help()
     { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
     { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
     { "/mf skin", "查看 EUI 皮肤接入状态" },
+    { "/mf refresh", "手动重算（通常自动，一般无需使用）" },
     { "/mf reset", "清空价格缓存" },
     { "/mf debug", "调试输出开关" },
   }
@@ -59,6 +60,13 @@ local function dispatch(msg)
       MF.UI:Show()
       MF.UI:SetTab("adv")
     end
+  elseif cmd == "refresh" then
+    if MF.UI and MF.UI.Refresh then
+      MF.UI:Refresh()
+    elseif MF.Engine then
+      MF.Engine:Recompute()
+    end
+    MF:Print("已重新计算。")
   elseif cmd == "top" then
     if MF.Engine and MF.Engine.PrintTop then
       MF.Engine:PrintTop(tonumber(rest) or 15)
@@ -97,7 +105,7 @@ local function dispatch(msg)
     if id and val then
       MF:SetFavorOverride(tonumber(id), tonumber(val))
       MF:Print(("箱子 %s 青睐值已设为 %s"):format(id, val))
-      if MF.Engine then MF.Engine:Recompute() end
+      if MF.UI and MF.UI.Refresh then MF.UI:Refresh() elseif MF.Engine then MF.Engine:Recompute() end
     else
       MF:Print("用法: /mf favor <箱子ID> <点数>   例: /mf favor 248690 15")
     end
@@ -126,6 +134,8 @@ local function dispatch(msg)
   elseif cmd == "reset" then
     MF.db.prices = {}
     MF.db.lastScan = 0
+    if MF.Prices then MF.Prices.cache = {} end
+    if MF.UI and MF.UI.Refresh then MF.UI:Refresh() end
     MF:Print("价格缓存已清空。")
   elseif cmd == "debug" then
     MF.DEBUG = not MF.DEBUG

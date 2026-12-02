@@ -17,7 +17,7 @@ local frame
 local rows = {}
 local headers = {}
 local statusText, statusLeft, statusRight
-local scanButton, recalcButton, diagButton, listButton, buyButton
+local scanButton, diagButton, listButton, buyButton
 local targetBox, budgetBox
 local onlyUsableBtn
 local progressBar
@@ -567,13 +567,9 @@ function UI:Create()
   end)
   scanButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  recalcButton = makeActionButton(frame, "重新计算", 110, false)
-  recalcButton:SetPoint("LEFT", scanButton, "RIGHT", 8, 0)
-  recalcButton:SetScript("OnClick", function() UI:Refresh() end)
-
   progressBar = CreateFrame("StatusBar", nil, frame)
   progressBar:SetSize(240, 16)
-  progressBar:SetPoint("LEFT", recalcButton, "RIGHT", 12, 0)
+  progressBar:SetPoint("LEFT", scanButton, "RIGHT", 12, 0)
   progressBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
   progressBar:SetStatusBarColor(0.2, 0.8, 0.4)
   local pbBg = progressBar:CreateTexture(nil, "BACKGROUND")
@@ -930,7 +926,7 @@ function UI:Create()
   adv.priceSourceBtn:SetScript("OnClick", function()
     MF:SetSetting("priceSource", MF:Setting("priceSource") == "auctionator" and "scan" or "auctionator")
     UI:RefreshAdvanced()
-    UI:RefreshStatus()
+    UI:Refresh()
   end)
 
   local delayLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -984,7 +980,7 @@ function UI:Create()
     MF.db.lastScan = 0
     MF.Prices:Init()
     UI:RefreshAdvanced()
-    UI:RefreshStatus()
+    UI:Refresh()
     MF:Print("价格缓存已清空。")
   end)
 
@@ -1032,7 +1028,7 @@ function UI:Create()
   frame.close = close
   frame.statusText, frame.statusLeft, frame.statusRight = statusText, statusLeft, statusRight
   diagButton = adv.diagButton
-  frame.scanButton, frame.recalcButton, frame.diagButton = scanButton, recalcButton, diagButton
+  frame.scanButton, frame.diagButton = scanButton, diagButton
   frame.buyButton, frame.listButton = buyButton, listButton
   frame.targetBox, frame.budgetBox = targetBox, budgetBox
   frame.targetLabel, frame.budgetLabel = targetLabel, budgetLabel
@@ -1049,9 +1045,15 @@ function UI:Create()
 
   frame:RegisterEvent("AUCTION_HOUSE_SHOW")
   frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
+  frame:RegisterEvent("PLAYER_LEVEL_UP")
   frame:SetScript("OnEvent", function(_, event)
-    -- 直接按事件判定，避免 AUCTION_HOUSE_CLOSED 触发时窗口尚未隐藏导致状态滞后
-    UI:SetAHStatus(event == "AUCTION_HOUSE_SHOW")
+    if event == "PLAYER_LEVEL_UP" then
+      -- 升级解锁新箱子档位，自动重算
+      UI:Refresh()
+    else
+      -- 直接按事件判定，避免 AUCTION_HOUSE_CLOSED 触发时窗口尚未隐藏导致状态滞后
+      UI:SetAHStatus(event == "AUCTION_HOUSE_SHOW")
+    end
   end)
 
   selectedCrateID = nil
