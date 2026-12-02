@@ -178,14 +178,12 @@ local function buildMaterialQueue()
   local usedSet = {}
   local cratesWithStock = 0
   for crateID, crate in pairs(MF.Data.crates) do
-    if MF:IsCrateUsable(crate) then
-      local entry = MF.Prices.cache[crateID]
-      if entry and entry.qty and entry.qty > 0 then
-        cratesWithStock = cratesWithStock + 1
-        for _, option in ipairs(crate.options) do
-          need[option[2]] = true
-          usedSet[option[2]] = true
-        end
+    local entry = MF.Prices.cache[crateID]
+    if entry and entry.qty and entry.qty > 0 then
+      cratesWithStock = cratesWithStock + 1
+      for _, option in ipairs(crate.options) do
+        need[option[2]] = true
+        usedSet[option[2]] = true
       end
     end
   end
@@ -285,7 +283,7 @@ function Scanner:Start(opts)
 
   opts = opts or {}
   S.running = true
-  S.mode = opts.mode or "smart"
+  S.mode = opts.mode or (MF:Setting("scanFull") and "full" or "smart")
   S.force = opts.force and true or false
   S.doneCount = 0
   S.totalCount = 0
@@ -295,9 +293,11 @@ function Scanner:Start(opts)
   S.lastSentAt = 0
   S.onDone = opts.onDone
 
+  local onlyUsable = MF:Setting("scanOnlyUsable") ~= false
   local crateQueue = {}
   for id, crate in pairs(MF.Data.crates) do
-    if MF:IsCrateUsable(crate) and not isFresh(id) then
+    local include = (S.mode == "full") or (not onlyUsable) or MF:IsCrateUsable(crate)
+    if include and not isFresh(id) then
       crateQueue[#crateQueue + 1] = id
     end
   end
@@ -306,8 +306,8 @@ function Scanner:Start(opts)
   MF.Prices:ScanBegin()
   frame:Show()
   MF:Print(("开始扫描（%s模式，%s）：阶段1 扫 %d 个箱子。"):format(
-    S.mode == "full" and "全量" or "智能",
-    S.force and "强制刷新" or "跳过 5 分钟内的缓存",
+    S.mode == "full" and "全量" or "智能（仅当前等级可用箱子）",
+    S.force and "强制刷新" or "跳过缓存",
     #crateQueue))
   startPhase(1, crateQueue)
   if #crateQueue == 0 then

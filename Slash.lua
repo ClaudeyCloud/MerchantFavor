@@ -8,7 +8,8 @@ local function help()
     { "/mf", "开关主界面" },
     { "/mf diag", "环境诊断（API/版本/Auctionator），结果写入 SavedVariables" },
     { "/mf scan", "智能扫描：先箱子，再只扫在售箱子需要的材料（打开拍卖行）" },
-    { "/mf scan full", "全量扫描 30 箱子 + 96 材料" },
+    { "/mf scan full", "本次强制全量扫描" },
+    { "/mf adv", "打开高级选项页" },
     { "/mf scan force", "忽略缓存强制刷新" },
     { "/mf top", "在聊天栏输出当前性价比排行" },
     { "/mf plan <青睐数>", "计算采购方案" },
@@ -42,7 +43,8 @@ local function dispatch(msg)
     if MF.Diagnostics then MF.Diagnostics.Run() end
   elseif cmd == "scan" then
     if MF.Scanner and MF.Scanner.Start then
-      local mode, force = "smart", false
+      local mode = MF:Setting("scanFull") and "full" or "smart"
+      local force = false
       for token in tostring(rest or ""):gmatch("%S+") do
         token = token:lower()
         if token == "full" then mode = "full"
@@ -51,6 +53,11 @@ local function dispatch(msg)
       MF.Scanner:Start({ mode = mode, force = force })
     else
       MF:Print("扫描模块尚未加载。")
+    end
+  elseif cmd == "adv" then
+    if MF.UI then
+      MF.UI:Show()
+      MF.UI:SetTab("adv")
     end
   elseif cmd == "top" then
     if MF.Engine and MF.Engine.PrintTop then

@@ -24,6 +24,8 @@ local DEFAULTS = {
   -- 扫描
   scanDelay = 0.6,           -- 两次查询间隔（秒），服务端限 100 次/分钟
   scanCacheTTL = 300,        -- 价格缓存有效期（秒），此时间内不重复扫描
+  scanOnlyUsable = true,     -- 智能扫描时只查当前等级可用的箱子
+  scanFull = false,          -- 是否全量扫描（30 箱子 + 96 材料）
   scanTimeout = 5.0,         -- 单批结果等待超时（秒）
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子

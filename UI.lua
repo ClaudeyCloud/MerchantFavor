@@ -1,4 +1,4 @@
--- UI.lua: 主界面（排行、材料明细、采购方案、设置）。
+-- UI.lua: 主界面（排行 / 高级选项两页签）。
 -- 全部不透明底色；金钱使用魔兽原生金/银/铜图标；列表可按列排序（默认金币/青睐）。
 
 local addonName, MF = ...
@@ -22,8 +22,12 @@ local onlyUsableBtn, dryRunBtn
 local progressBar
 local detailText, planText
 local selectedCrateID
+local advPanel
+local adv = {}
 
--- 排序状态：默认按 金币/青睐 升序（越便宜越靠前）
+UI.activeTab = "main"
+
+-- 排序状态：默认按 金币/青睐 升序
 UI.sortKey = "gpf"
 UI.sortAsc = true
 
@@ -39,6 +43,7 @@ local function trimCrateName(name)
   return (name:gsub("^遭劫的板条箱：", ""))
 end
 
+-- ===== 主列表行 =====
 local function makeRow(parent, index)
   local row = CreateFrame("Button", nil, parent)
   row:SetSize(LIST_WIDTH, ROW_HEIGHT)
@@ -112,7 +117,8 @@ local function makeRow(parent, index)
         MF.Util.Money(data.total), MF.Util.Money(data.gpf, true)), 0.6, 1, 0.6)
       GameTooltip:AddLine(("可购箱子：%d"):format(data.crateQty or 0), 0.8, 0.8, 0.8)
       if data.crateSrc ~= "scan" then
-        GameTooltip:AddLine("\n|cffffaa00箱子价格来自 Auctionator 价格库（参考，未必是当前最低一口价）。|r", 1, 1, 1, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("|cffffaa00箱子价格来自 Auctionator 价格库（参考，未必是当前最低一口价）。|r", 1, 1, 1, true)
       end
     elseif not data.usable then
       GameTooltip:AddLine("|cffff5555当前等级不足|r", 1, 1, 1)
@@ -137,7 +143,15 @@ function UI:GetSelectedRow()
   return nil
 end
 
--- 组装并排序当前应显示的列表
+function UI:TintSelection(S)
+  if not S or not S.GetAccentColor then return end
+  local r, g, b = S.GetAccentColor()
+  if not r then return end
+  for _, row in pairs(rows) do
+    if row.sel then row.sel:SetColorTexture(r, g, b, 0.22) end
+  end
+end
+
 function UI:BuildList()
   local engine = MF.Engine
   if not engine then return {} end
@@ -254,15 +268,6 @@ function UI:RenderRows()
     content:SetHeight(math.max(1, math.min(#list, MAX_ROWS)) * ROW_HEIGHT)
   end
   self:UpdateHeaders()
-end
-
-function UI:TintSelection(S)
-  if not S or not S.GetAccentColor then return end
-  local r, g, b = S.GetAccentColor()
-  if not r then return end
-  for _, row in pairs(rows) do
-    if row.sel then row.sel:SetColorTexture(r, g, b, 0.22) end
-  end
 end
 
 function UI:RenderDetail()
@@ -395,6 +400,64 @@ function UI:Refresh()
   self:RefreshStatus()
 end
 
+-- ===== 高级页 =====
+function UI:RefreshAdvanced()
+  if not advPanel then return end
+  if adv.fullCheck then adv.fullCheck.refresh() end
+  if adv.onlyUsableCheck then adv.onlyUsableCheck.refresh() end
+  if adv.priceSourceBtn then
+    adv.priceSourceBtn:SetText("价格来源：" .. (MF:Setting("priceSource") == "auctionator" and "Auctionator 价格库" or "实时扫描"))
+  end
+  if adv.delayBox and not adv.delayBox:HasFocus() then
+    adv.delayBox:SetText(tostring(MF:Setting("scanDelay") or 0.6))
+  end
+  if adv.ttlBox and not adv.ttlBox:HasFocus() then
+    adv.ttlBox:SetText(tostring(MF:Setting("scanCacheTTL") or 300))
+  end
+  local strategy
+  if MF:Setting("scanFull") then
+    strategy = "当前策略：|cffffcc66全量扫描|r —— 30 个箱子（含未解锁）+ 96 种材料"
+  else
+    strategy = "当前策略：|cff99ff99智能扫描|r —— 先扫"
+      .. (MF:Setting("scanOnlyUsable") and "当前等级可用" or "全部")
+      .. "箱子，再只扫在售箱子需要的材料"
+  end
+  if adv.strategyLabel then adv.strategyLabel:SetText(strategy) end
+  local cached = 0
+  for _ in pairs(MF.Prices.cache or {}) do cached = cached + 1 end
+  if adv.cacheLabel then
+    local age = MF.Prices:LastScanAge()
+    local ageText = age and (age < 120 and (age .. " 秒前") or (math.floor(age / 60) .. " 分钟前")) or "从未"
+    adv.cacheLabel:SetText(("价格缓存：%d 种物品；上次扫描 %s"):format(cached, ageText))
+  end
+  if adv.euiLabel then
+    adv.euiLabel:SetText("EUI：" .. (MF.GetEUISkinState and MF:GetEUISkinState() or "未知"))
+  end
+end
+
+function UI:SetTab(tab)
+  if tab ~= "main" and tab ~= "adv" then tab = "main" end
+  self.activeTab = tab
+  local main = tab == "main"
+  if frame then
+    frame.headerBar:SetShown(main)
+    frame.scroll:SetShown(main)
+    frame.detailPanel:SetShown(main)
+    frame.bottom:SetShown(main)
+    frame.advPanel:SetShown(not main)
+  end
+  for key, btn in pairs(frame.tabs or {}) do
+    local active = (key == tab)
+    btn.text:SetTextColor(active and 1 or 0.6, active and 0.85 or 0.6, active and 0.3 or 0.6)
+    btn.line:SetShown(active)
+  end
+  if main then
+    self:Refresh()
+  else
+    self:RefreshAdvanced()
+  end
+end
+
 function UI:Create()
   frame = CreateFrame("Frame", "MerchantFavorFrame", UIParent, "BackdropTemplate")
   frame:SetSize(FRAME_WIDTH, FRAME_HEIGHT)
@@ -417,7 +480,7 @@ function UI:Create()
   tinsert(UISpecialFrames, "MerchantFavorFrame")
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  title:SetPoint("TOP", 0, -16)
+  title:SetPoint("TOP", 0, -14)
   title:SetText("商人青睐助手")
 
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -444,13 +507,15 @@ function UI:Create()
   scanButton:SetScript("OnClick", function(self, button)
     if not MF.Scanner then return end
     local force = IsShiftKeyDown() and true or false
-    MF.Scanner:Start({ mode = button == "RightButton" and "full" or "smart", force = force })
+    local mode = MF:Setting("scanFull") and "full" or "smart"
+    if button == "RightButton" then mode = "full" end
+    MF.Scanner:Start({ mode = mode, force = force })
   end)
   scanButton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("扫描拍卖行")
-    GameTooltip:AddLine("左键：智能扫描（先箱子，再只扫在售箱子需要的材料）", 1, 1, 1, true)
-    GameTooltip:AddLine("右键：全量扫描 30 箱子 + 96 材料", 1, 1, 1, true)
+    GameTooltip:AddLine("左键：按高级页设置的模式扫描", 1, 1, 1, true)
+    GameTooltip:AddLine("右键：本次强制全量扫描", 1, 1, 1, true)
     GameTooltip:AddLine("Shift：忽略 5 分钟缓存强制刷新", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
@@ -482,9 +547,34 @@ function UI:Create()
   progressBar.text:SetPoint("CENTER")
   progressBar:Hide()
 
+  -- 页签
+  local tabBar = CreateFrame("Frame", nil, frame)
+  tabBar:SetSize(240, 24)
+  tabBar:SetPoint("TOPLEFT", 20, -108)
+  local function makeTab(parent, x, label, tab)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(88, 24)
+    b:SetPoint("LEFT", x, 0)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.text:SetAllPoints()
+    b.text:SetText(label)
+    b.line = b:CreateTexture(nil, "OVERLAY")
+    b.line:SetHeight(2)
+    b.line:SetPoint("BOTTOMLEFT", 0, 0)
+    b.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    b.line:SetColorTexture(0.9, 0.75, 0.2, 1)
+    b.line:Hide()
+    b:SetScript("OnClick", function() UI:SetTab(tab) end)
+    return b
+  end
+  frame.tabs = {
+    main = makeTab(tabBar, 0, "排行", "main"),
+    adv = makeTab(tabBar, 96, "高级", "adv"),
+  }
+
   local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scroll:SetSize(LIST_WIDTH, 350)
-  scroll:SetPoint("TOPLEFT", 16, -142)
+  scroll:SetSize(LIST_WIDTH, 320)
+  scroll:SetPoint("TOPLEFT", 16, -164)
   frame.scroll = scroll
 
   local content = CreateFrame("Frame", nil, scroll)
@@ -496,10 +586,10 @@ function UI:Create()
     rows[i] = makeRow(content, i)
   end
 
-  -- 表头栏：固定高度、与行使用完全相同的列 x/宽度，保证对齐
+  -- 表头栏
   local headerBar = CreateFrame("Frame", nil, frame)
   headerBar:SetSize(LIST_WIDTH, 22)
-  headerBar:SetPoint("TOPLEFT", 16, -116)
+  headerBar:SetPoint("TOPLEFT", 16, -138)
   local hbBg = headerBar:CreateTexture(nil, "BACKGROUND")
   hbBg:SetAllPoints()
   hbBg:SetColorTexture(0.09, 0.09, 0.11, 1)
@@ -553,8 +643,8 @@ function UI:Create()
   end
 
   local detailPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 376)
-  detailPanel:SetPoint("TOPRIGHT", -24, -116)
+  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 346)
+  detailPanel:SetPoint("TOPRIGHT", -24, -138)
   detailPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -570,7 +660,7 @@ function UI:Create()
   detailText:SetJustifyH("LEFT")
   detailText:SetJustifyV("TOP")
 
-  -- 底部控制区
+  -- 底部控制区（排行页）
   local bottom = CreateFrame("Frame", nil, frame)
   bottom:SetPoint("BOTTOMLEFT", 16, 16)
   bottom:SetPoint("BOTTOMRIGHT", -16, 16)
@@ -664,7 +754,164 @@ function UI:Create()
   planText:SetJustifyH("LEFT")
   planText:SetJustifyV("TOP")
 
-  -- 暴露控件，供可选 EUI 皮肤使用
+  -- ===== 高级页 =====
+  advPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  advPanel:SetSize(FRAME_WIDTH - 32, 346)
+  advPanel:SetPoint("TOPLEFT", 16, -138)
+  advPanel:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+  })
+  advPanel:SetBackdropColor(0.05, 0.05, 0.06, 1)
+  advPanel:SetBackdropBorderColor(0.35, 0.35, 0.4, 1)
+  advPanel:Hide()
+
+  local advTitle = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  advTitle:SetPoint("TOPLEFT", 12, -10)
+  advTitle:SetText("|cffffff00扫描与价格选项|r")
+
+  -- 自定义勾选框（12.x 没有 UICheckBoxTemplate，这里用纯贴图自绘）
+  local function makeCheckbox(parent, label, getter, setter, tip)
+    local cb = CreateFrame("Button", nil, parent)
+    cb:SetHeight(26)
+    cb:SetWidth(760)
+    cb.bg = cb:CreateTexture(nil, "ARTWORK")
+    cb.bg:SetSize(18, 18)
+    cb.bg:SetPoint("LEFT", 0, 0)
+    cb.bg:SetColorTexture(0.10, 0.10, 0.12, 1)
+    cb.border = cb:CreateTexture(nil, "OVERLAY")
+    cb.border:SetSize(20, 20)
+    cb.border:SetPoint("CENTER", cb.bg, "CENTER")
+    cb.border:SetColorTexture(0.4, 0.4, 0.45, 1)
+    cb.bg:SetDrawLayer("ARTWORK", 1)
+    cb.check = cb:CreateTexture(nil, "OVERLAY", nil, 2)
+    cb.check:SetSize(12, 12)
+    cb.check:SetPoint("CENTER", cb.bg, "CENTER")
+    cb.check:SetColorTexture(0.25, 0.9, 0.45, 1)
+    cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cb.text:SetPoint("LEFT", 28, 0)
+    cb.text:SetJustifyH("LEFT")
+    cb.text:SetText(label)
+    cb.text:SetTextColor(0.9, 0.9, 0.9)
+    local function refresh()
+      cb.check:SetShown(getter() and true or false)
+    end
+    cb.refresh = refresh
+    cb:SetScript("OnClick", function()
+      setter(not getter())
+      refresh()
+    end)
+    cb:SetScript("OnEnter", function(self)
+      self.text:SetTextColor(1, 0.9, 0.4)
+      if tip then
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(tip, 1, 1, 1, true)
+        GameTooltip:Show()
+      end
+    end)
+    cb:SetScript("OnLeave", function(self)
+      self.text:SetTextColor(0.9, 0.9, 0.9)
+      GameTooltip:Hide()
+    end)
+    refresh()
+    return cb
+  end
+
+  adv.fullCheck = makeCheckbox(advPanel,
+    "全量扫描：30 个箱子（含未解锁）+ 96 种材料（约 126 次查询，1–2 分钟）",
+    function() return MF:Setting("scanFull") end,
+    function(v) MF:SetSetting("scanFull", v) end,
+    "开启后无论等级都扫描所有箱子与材料，适合提前囤货/观察未解锁档位行情")
+  adv.fullCheck:SetPoint("TOPLEFT", 12, -38)
+
+  adv.onlyUsableCheck = makeCheckbox(advPanel,
+    "智能扫描时只查当前等级可用的箱子（推荐，省查询次数）",
+    function() return MF:Setting("scanOnlyUsable") end,
+    function(v) MF:SetSetting("scanOnlyUsable", v) end,
+    "关闭后智能扫描也会扫全部箱子，但材料仍只扫在售箱子需要的")
+  adv.onlyUsableCheck:SetPoint("TOPLEFT", 12, -70)
+
+  adv.priceSourceBtn = CreateFrame("Button", nil, advPanel, "UIPanelButtonTemplate")
+  adv.priceSourceBtn:SetSize(260, 24)
+  adv.priceSourceBtn:SetPoint("TOPLEFT", 12, -104)
+  adv.priceSourceBtn:SetText("价格来源：实时扫描")
+  adv.priceSourceBtn:SetScript("OnClick", function()
+    MF:SetSetting("priceSource", MF:Setting("priceSource") == "auctionator" and "scan" or "auctionator")
+    UI:RefreshAdvanced()
+    UI:RefreshStatus()
+  end)
+
+  local delayLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  delayLabel:SetPoint("TOPLEFT", 12, -146)
+  delayLabel:SetText("扫描间隔（秒）：")
+  adv.delayBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
+  adv.delayBox:SetSize(70, 20)
+  adv.delayBox:SetPoint("LEFT", delayLabel, "RIGHT", 4, 0)
+  adv.delayBox:SetAutoFocus(false)
+  adv.delayBox:SetNumeric(true)
+  adv.delayBox:SetScript("OnEnterPressed", function(self)
+    local v = tonumber(self:GetText())
+    if v and v >= 0.2 then MF:SetSetting("scanDelay", v) end
+    self:ClearFocus()
+    UI:RefreshAdvanced()
+  end)
+  adv.delayBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  local ttlLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ttlLabel:SetPoint("TOPLEFT", 300, -146)
+  ttlLabel:SetText("价格缓存有效期（秒）：")
+  adv.ttlBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
+  adv.ttlBox:SetSize(70, 20)
+  adv.ttlBox:SetPoint("LEFT", ttlLabel, "RIGHT", 4, 0)
+  adv.ttlBox:SetAutoFocus(false)
+  adv.ttlBox:SetNumeric(true)
+  adv.ttlBox:SetScript("OnEnterPressed", function(self)
+    local v = tonumber(self:GetText())
+    if v and v >= 0 then MF:SetSetting("scanCacheTTL", v) end
+    self:ClearFocus()
+    UI:RefreshAdvanced()
+  end)
+  adv.ttlBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  adv.clearCacheBtn = CreateFrame("Button", nil, advPanel, "UIPanelButtonTemplate")
+  adv.clearCacheBtn:SetSize(150, 24)
+  adv.clearCacheBtn:SetPoint("TOPLEFT", 12, -186)
+  adv.clearCacheBtn:SetText("清空价格缓存")
+  adv.clearCacheBtn:SetScript("OnClick", function()
+    MF.db.prices = {}
+    MF.Prices.cache = {}
+    MF.db.lastScan = 0
+    MF.Prices:Init()
+    UI:RefreshAdvanced()
+    UI:RefreshStatus()
+    MF:Print("价格缓存已清空。")
+  end)
+
+  adv.strategyLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  adv.strategyLabel:SetPoint("TOPLEFT", 12, -226)
+  adv.strategyLabel:SetJustifyH("LEFT")
+  adv.strategyLabel:SetWidth(880)
+
+  adv.cacheLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  adv.cacheLabel:SetPoint("TOPLEFT", 12, -248)
+  adv.cacheLabel:SetJustifyH("LEFT")
+  adv.cacheLabel:SetWidth(880)
+
+  adv.euiLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  adv.euiLabel:SetPoint("TOPLEFT", 12, -270)
+  adv.euiLabel:SetJustifyH("LEFT")
+  adv.euiLabel:SetWidth(880)
+
+  local hint = advPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  hint:SetPoint("TOPLEFT", 12, -294)
+  hint:SetJustifyH("LEFT")
+  hint:SetWidth(880)
+  hint:SetText("说明：智能扫描 = 先扫箱子，再只扫\"在售箱子\"实际用得到的材料；全量扫描 = 所有箱子 + 所有材料。"
+    .. "两者都受服务器限频（约 100 次搜索/分钟）保护，间隔过小会被自动退避。")
+
+  -- 暴露控件
   frame.title = title
   frame.close = close
   frame.statusText, frame.statusLeft, frame.statusRight = statusText, statusLeft, statusRight
@@ -677,10 +924,14 @@ function UI:Create()
   frame.progressBar = progressBar
   frame.scroll = scroll
   frame.headerBar = headerBar
+  frame.bottom = bottom
+  frame.advPanel = advPanel
+  frame.adv = adv
+
   if MF.ApplyEUISkin then MF:ApplyEUISkin(MF.euiSkin) end
 
   selectedCrateID = nil
-  frame:SetScript("OnShow", function() UI:Refresh() end)
+  frame:SetScript("OnShow", function() UI:SetTab(UI.activeTab or "main") end)
   frame:Hide()
 end
 

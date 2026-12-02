@@ -83,6 +83,35 @@ function MF:ApplyEUISkin(S)
       if has(S, "Panel") then S.Panel(f.detailPanel) end
     end
 
+    -- 7.5) 高级选项页 + 页签
+    if f.advPanel then
+      f.advPanel:SetBackdrop(nil)
+      if has(S, "Panel") then S.Panel(f.advPanel) end
+    end
+    if f.tabs then
+      for _, b in pairs(f.tabs) do
+        if has(S, "Button") then S.Button(b) end
+        if has(S, "Font") and b.text then S.Font(b.text) end
+      end
+    end
+    if f.adv then
+      for _, fs in ipairs({ f.adv.strategyLabel, f.adv.cacheLabel, f.adv.euiLabel }) do
+        if fs then S.Font(fs) end
+      end
+      for _, cb in ipairs({ f.adv.fullCheck, f.adv.onlyUsableCheck }) do
+        if cb and cb.text then S.Font(cb.text) end
+      end
+      for _, btn in ipairs({ f.adv.priceSourceBtn, f.adv.clearCacheBtn }) do
+        if btn then
+          if has(S, "Button") then S.Button(btn) end
+          if has(S, "Font") and btn.GetFontString then S.Font(btn:GetFontString()) end
+        end
+      end
+      for _, eb in ipairs({ f.adv.delayBox, f.adv.ttlBox }) do
+        if eb and has(S, "EditBox") then S.EditBox(eb, { padInput = true }) end
+      end
+    end
+
     -- 8) 选中行颜色跟随 EUI 强调色
     if MF.UI and MF.UI.TintSelection then MF.UI:TintSelection(S) end
     if has(S, "OnLooksChanged") and not self._euiLooksHooked then
