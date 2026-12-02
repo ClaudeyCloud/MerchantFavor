@@ -191,7 +191,7 @@ function MF:ApplyEUISkin(S)
   for _, b in ipairs({ f.scanButton, f.recalcButton, f.diagButton, f.buyButton, f.listButton }) do
     if b then S.Button(b); S.StateButtonLabel(b); S.Font(b:GetFontString()) end
   end
-  for _, b in ipairs({ f.onlyUsableToggle, f.dryRunToggle }) do
+  for _, b in ipairs({ f.onlyUsableToggle }) do
     if b then S.Button(b); S.StateButtonLabel(b); S.Font(b:GetFontString()) end
   end
 
@@ -256,7 +256,7 @@ end
   frame.targetBox, frame.budgetBox = targetBox, budgetBox
   frame.targetLabel, frame.budgetLabel = targetLabel, budgetLabel
   frame.detailPanel, frame.detailText, frame.planText = detailPanel, detailText, planText
-  frame.onlyUsableToggle, frame.dryRunToggle = onlyUsableCheck, dryRunCheck
+  frame.onlyUsableToggle = onlyUsableCheck
   frame.progressBar = progressBar
   -- 放在 frame:Hide() 之前：
   MF:ApplyEUISkin(MF.euiSkin)

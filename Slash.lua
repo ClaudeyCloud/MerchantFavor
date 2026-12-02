@@ -14,8 +14,8 @@ local function help()
     { "/mf top", "在聊天栏输出当前性价比排行" },
     { "/mf plan <青睐数>", "计算采购方案" },
     { "/mf list", "把方案生成 Auctionator 购物清单" },
-    { "/mf buy", "一键购买当前方案（默认演练模式）" },
-    { "/mf dry 0|1", "关闭/开启演练模式" },
+    { "/mf buy", "一键购买当前方案（真实下单，先弹确认框）" },
+    { "/mf tol <百分比>", "涨价容忍度（默认 5，超出则暂停并两次确认）" },
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
     { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
     { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
@@ -83,9 +83,15 @@ local function dispatch(msg)
     else
       MF:Print("采购模块尚未加载。")
     end
-  elseif cmd == "dry" then
-    MF:SetSetting("dryRun", rest ~= "0")
-    MF:Print("演练模式: " .. tostring(MF:Setting("dryRun")))
+  elseif cmd == "tol" then
+    local v = tonumber(rest)
+    if v and v >= 0 and v <= 50 then
+      MF:SetSetting("priceTolerancePercent", v)
+      MF:Print(("涨价容忍度已设为 %.0f%%"):format(v))
+      if MF.UI and MF.UI.RefreshAdvanced then MF.UI:RefreshAdvanced() end
+    else
+      MF:Print("用法: /mf tol 5    （0–50 的百分比）")
+    end
   elseif cmd == "favor" then
     local id, val = rest:match("^(%d+)%s+(%d+)$")
     if id and val then

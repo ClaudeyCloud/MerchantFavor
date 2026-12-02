@@ -33,8 +33,7 @@ local DEFAULTS = {
   -- 采购
   targetFavor = 300,         -- 目标青睐点数
   budget = 0,                -- 金币预算（铜币），0 = 不限
-  maxPriceMultiplier = 1.10, -- 一键购买时允许的单价上限（相对扫描价）
-  dryRun = true,             -- 一键购买默认为演练（只算不买）
+  priceTolerancePercent = 5, -- 一键购买允许的涨价幅度（%）；超出则暂停并两次确认
   shoppingListName = "商人青睐采购",
 }
 

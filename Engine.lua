@@ -195,6 +195,7 @@ function Engine:BuildPlan(opts)
           crate = r.crate,
           count = count,
           favor = r.favor * count,
+          crateUnit = r.crateUnit, -- 计划时的单价基准（一键购买据此判断涨价幅度）
           option = r.options[r.bestIndex],
           total = r.total * count,
           gpf = r.gpf,

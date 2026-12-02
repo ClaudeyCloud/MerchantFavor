@@ -13,6 +13,7 @@
 Core.lua
 Data.lua
 Util.lua
+Confirm.lua
 Prices.lua
 Scanner.lua
 Engine.lua
