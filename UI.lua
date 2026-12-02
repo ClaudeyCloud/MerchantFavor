@@ -676,7 +676,9 @@ function UI:Create()
   bottom:SetHeight(160)
 
   local targetLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  targetLabel:SetPoint("TOPLEFT", 4, 0)
+  -- 与右侧按钮（高 24，TOP 锚在 0，中心 -12）垂直居中对齐；
+  -- 左侧输入框/开关都相对这个标签居中，所以整行会落在同一水平线上。
+  targetLabel:SetPoint("LEFT", 4, -12)
   targetLabel:SetText("目标青睐：")
 
   targetBox = CreateFrame("EditBox", nil, bottom, "InputBoxTemplate")
