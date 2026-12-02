@@ -86,25 +86,43 @@ function Util.QualityColor(quality)
   return "|cffffffff"
 end
 
--- 铜币 -> "1金 23银 45铜"；compact=true 时省略为 "1.23g"
-function Util.Money(copper, compact)
-  copper = math.floor(tonumber(copper) or 0)
-  if compact then
-    if math.abs(copper) >= 10000 then
-      return ("%.2fg"):format(copper / 10000)
-    elseif math.abs(copper) >= 100 then
-      return ("%.1fs"):format(copper / 100)
-    end
-    return ("%dc"):format(copper)
-  end
-  if type(GetMoneyString) == "function" then
-    local ok, str = pcall(GetMoneyString, copper, true)
-    if ok and str then return str end
-  end
+-- 铜币 -> 魔兽原生 金/银/铜 图标文本（FontString 内联贴图）
+-- compact=true 时只显示最高的两个单位（用于表格列）
+local COIN_ICON = {
+  gold = "Interface\\MoneyFrame\\UI-GoldIcon",
+  silver = "Interface\\MoneyFrame\\UI-SilverIcon",
+  copper = "Interface\\MoneyFrame\\UI-CopperIcon",
+}
+
+local function coinIcon(unit, size)
+  size = size or 12
+  return "|T" .. COIN_ICON[unit] .. ":" .. size .. ":" .. size .. ":0:0|t"
+end
+
+function Util.Money(copper, compact, iconSize)
+  copper = math.max(0, math.floor(tonumber(copper) or 0))
   local g = math.floor(copper / 10000)
   local s = math.floor((copper % 10000) / 100)
   local c = copper % 100
-  return ("%d金 %d银 %d铜"):format(g, s, c)
+  local gI = coinIcon("gold", iconSize)
+  local sI = coinIcon("silver", iconSize)
+  local cI = coinIcon("copper", iconSize)
+
+  if compact then
+    if g > 0 then
+      return ("%d%s %02d%s"):format(g, gI, s, sI)
+    elseif s > 0 then
+      return ("%d%s %02d%s"):format(s, sI, c, cI)
+    end
+    return ("%d%s"):format(c, cI)
+  end
+
+  if g > 0 then
+    return ("%d%s %02d%s %02d%s"):format(g, gI, s, sI, c, cI)
+  elseif s > 0 then
+    return ("%d%s %02d%s"):format(s, sI, c, cI)
+  end
+  return ("%d%s"):format(c, cI)
 end
 
 function Util.Num(n)
