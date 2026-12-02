@@ -352,6 +352,12 @@ function UI:RenderPlan()
   planText:SetText(table.concat(lines, "\n"))
 end
 
+-- 拍卖行开关状态：改为事件驱动实时刷新（AUCTION_HOUSE_SHOW / CLOSED），零轮询开销
+function UI:UpdateAHStatus()
+  if not statusRight then return end
+  self:UpdateAHStatus()
+end
+
 function UI:RefreshStatus()
   local engine = MF.Engine
   local level = (engine and engine.playerLevel) or UnitLevel("player") or 0
@@ -930,6 +936,12 @@ function UI:Create()
   frame.adv = adv
 
   if MF.ApplyEUISkin then MF:ApplyEUISkin(MF.euiSkin) end
+
+  frame:RegisterEvent("AUCTION_HOUSE_SHOW")
+  frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
+  frame:SetScript("OnEvent", function()
+    UI:UpdateAHStatus()
+  end)
 
   selectedCrateID = nil
   frame:SetScript("OnShow", function() UI:SetTab(UI.activeTab or "main") end)
