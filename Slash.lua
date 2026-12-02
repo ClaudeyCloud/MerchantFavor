@@ -7,13 +7,17 @@ local function help()
   local cmds = {
     { "/mf", "开关主界面" },
     { "/mf diag", "环境诊断（API/版本/Auctionator），结果写入 SavedVariables" },
-    { "/mf scan", "扫描拍卖行价格（需要打开拍卖行）" },
+    { "/mf scan", "智能扫描：先箱子，再只扫在售箱子需要的材料（打开拍卖行）" },
+    { "/mf scan full", "全量扫描 30 箱子 + 96 材料" },
+    { "/mf scan force", "忽略缓存强制刷新" },
     { "/mf top", "在聊天栏输出当前性价比排行" },
     { "/mf plan <青睐数>", "计算采购方案" },
     { "/mf list", "把方案生成 Auctionator 购物清单" },
     { "/mf buy", "一键购买当前方案（默认演练模式）" },
     { "/mf dry 0|1", "关闭/开启演练模式" },
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
+    { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
+    { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
     { "/mf reset", "清空价格缓存" },
     { "/mf debug", "调试输出开关" },
   }
@@ -37,7 +41,13 @@ local function dispatch(msg)
     if MF.Diagnostics then MF.Diagnostics.Run() end
   elseif cmd == "scan" then
     if MF.Scanner and MF.Scanner.Start then
-      MF.Scanner:Start()
+      local mode, force = "smart", false
+      for token in tostring(rest or ""):gmatch("%S+") do
+        token = token:lower()
+        if token == "full" then mode = "full"
+        elseif token == "force" then force = true end
+      end
+      MF.Scanner:Start({ mode = mode, force = force })
     else
       MF:Print("扫描模块尚未加载。")
     end
@@ -76,6 +86,22 @@ local function dispatch(msg)
       if MF.Engine then MF.Engine:Recompute() end
     else
       MF:Print("用法: /mf favor <箱子ID> <点数>   例: /mf favor 248690 15")
+    end
+  elseif cmd == "delay" then
+    local v = tonumber(rest)
+    if v and v >= 0.2 then
+      MF:SetSetting("scanDelay", v)
+      MF:Print("扫描间隔已设为 " .. v .. " 秒")
+    else
+      MF:Print("用法: /mf delay 0.8")
+    end
+  elseif cmd == "ttl" then
+    local v = tonumber(rest)
+    if v and v >= 0 then
+      MF:SetSetting("scanCacheTTL", v)
+      MF:Print("价格缓存有效期已设为 " .. v .. " 秒")
+    else
+      MF:Print("用法: /mf ttl 300")
     end
   elseif cmd == "reset" then
     MF.db.prices = {}

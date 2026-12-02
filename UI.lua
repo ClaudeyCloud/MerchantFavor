@@ -211,7 +211,7 @@ function UI:RefreshStatus()
   statusText:SetText(table.concat(parts, "   "))
 end
 
-function UI:SetScanProgress(done, total, pct)
+function UI:SetScanProgress(done, total, pct, phase)
   if not progressBar then return end
   if not total or total == 0 then
     progressBar:Hide()
@@ -268,9 +268,25 @@ function UI:Create()
   scanButton:SetSize(110, 24)
   scanButton:SetPoint("TOPLEFT", 20, -66)
   scanButton:SetText("扫描拍卖行")
-  scanButton:SetScript("OnClick", function()
-    if MF.Scanner then MF.Scanner:ScanAll() end
+  scanButton:RegisterForClicks("AnyUp")
+  scanButton:SetScript("OnClick", function(self, button)
+    if not MF.Scanner then return end
+    local force = IsShiftKeyDown() and true or false
+    if button == "RightButton" then
+      MF.Scanner:Start({ mode = "full", force = force })
+    else
+      MF.Scanner:Start({ mode = "smart", force = force })
+    end
   end)
+  scanButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("扫描拍卖行")
+    GameTooltip:AddLine("左键：智能扫描（先扫箱子，再只扫在售箱子需要的材料）", 1, 1, 1, true)
+    GameTooltip:AddLine("右键：全量扫描 30 箱子 + 96 材料", 1, 1, 1, true)
+    GameTooltip:AddLine("按住 Shift：忽略 5 分钟缓存强制刷新", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  scanButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   recalcButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   recalcButton:SetSize(80, 24)
