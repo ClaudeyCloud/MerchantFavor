@@ -8,14 +8,14 @@ MF.UI = UI
 
 local ROW_HEIGHT = 24
 local MAX_ROWS = 40
-local FRAME_WIDTH = 900
-local FRAME_HEIGHT = 668
-local LIST_WIDTH = 448
+local FRAME_WIDTH = 940
+local FRAME_HEIGHT = 700
+local LIST_WIDTH = 460
 
 local frame
 local rows = {}
 local headers = {}
-local statusText
+local statusText, statusLeft, statusRight
 local scanButton, recalcButton, diagButton, listButton, buyButton
 local targetBox, budgetBox
 local onlyUsableBtn, dryRunBtn
@@ -256,6 +256,15 @@ function UI:RenderRows()
   self:UpdateHeaders()
 end
 
+function UI:TintSelection(S)
+  if not S or not S.GetAccentColor then return end
+  local r, g, b = S.GetAccentColor()
+  if not r then return end
+  for _, row in pairs(rows) do
+    if row.sel then row.sel:SetColorTexture(r, g, b, 0.22) end
+  end
+end
+
 function UI:RenderDetail()
   local row = self:GetSelectedRow()
   if not row then
@@ -339,32 +348,30 @@ function UI:RenderPlan()
 end
 
 function UI:RefreshStatus()
-  local parts = {}
   local engine = MF.Engine
   local level = (engine and engine.playerLevel) or UnitLevel("player") or 0
   local usableCount = engine and engine.usableCount or 0
   local totalCount = engine and engine.totalCount or 0
   local hidden = totalCount - usableCount
-  parts[#parts + 1] = ("|cff33ff99角色 Lv%d|r 可用 %d/%d 箱%s"):format(
-    level, usableCount, totalCount,
-    (hidden > 0 and not MF:Setting("onlyUsable")) and ("（含 %d 个锁）"):format(hidden) or "")
-  parts[#parts + 1] = ("价格来源：%s"):format(MF:Setting("priceSource") == "auctionator" and "Auctionator" or "实时扫描")
-  local age = MF.Prices:LastScanAge()
-  if age then
-    parts[#parts + 1] = ("上次扫描：%s前"):format(age < 120 and (age .. "秒") or (math.floor(age / 60) .. "分钟"))
-  else
-    parts[#parts + 1] = "尚未扫描"
+  local lockNote = ""
+  if hidden > 0 and not MF:Setting("onlyUsable") then
+    lockNote = (" |cff888888(含 %d 个锁定)|r"):format(hidden)
   end
+  statusLeft:SetText(("|cff33ff99角色 Lv%d|r   可用箱子 |cffffffff%d|r / |cff888888%d|r%s"):format(
+    level, usableCount, totalCount, lockNote))
+
+  local ahOpen = MF.Scanner and MF.Scanner:IsAuctionHouseOpen()
+  statusRight:SetText(ahOpen and "|cff99ff99拍卖行已打开|r" or "|cff888888拍卖行未打开|r")
+
+  local parts = {}
+  parts[#parts + 1] = "价格：" .. (MF:Setting("priceSource") == "auctionator" and "Auctionator 价格库" or "实时扫描")
+  local age = MF.Prices:LastScanAge()
+  parts[#parts + 1] = "上次扫描：" .. (age and (age < 120 and (age .. " 秒前") or (math.floor(age / 60) .. " 分钟前")) or "从未")
   parts[#parts + 1] = MF.Prices:HasAuctionator() and "|cff99ff99Auctionator 已连接|r" or "|cffff8888未检测到 Auctionator|r"
   local cached = 0
   for _ in pairs(MF.Prices.cache or {}) do cached = cached + 1 end
-  parts[#parts + 1] = ("缓存 %d 种（SavedVariables）"):format(cached)
-  if MF.Scanner and MF.Scanner:IsAuctionHouseOpen() then
-    parts[#parts + 1] = "|cff99ff99拍卖行已打开|r"
-  else
-    parts[#parts + 1] = "|cff888888拍卖行未打开|r"
-  end
-  statusText:SetText(table.concat(parts, "   "))
+  parts[#parts + 1] = ("缓存 %d 种"):format(cached)
+  statusText:SetText(table.concat(parts, "    |cff555555·|r    "))
 end
 
 function UI:SetScanProgress(done, total, pct, phase)
@@ -416,14 +423,22 @@ function UI:Create()
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -8, -8)
 
+  statusLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  statusLeft:SetPoint("TOPLEFT", 20, -40)
+  statusLeft:SetJustifyH("LEFT")
+
+  statusRight = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  statusRight:SetPoint("TOPRIGHT", -20, -40)
+  statusRight:SetJustifyH("RIGHT")
+
   statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  statusText:SetPoint("TOPLEFT", 20, -42)
-  statusText:SetPoint("TOPRIGHT", -20, -42)
+  statusText:SetPoint("TOPLEFT", 20, -58)
+  statusText:SetPoint("TOPRIGHT", -20, -58)
   statusText:SetJustifyH("LEFT")
 
   scanButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   scanButton:SetSize(110, 24)
-  scanButton:SetPoint("TOPLEFT", 20, -66)
+  scanButton:SetPoint("TOPLEFT", 20, -78)
   scanButton:SetText("扫描拍卖行")
   scanButton:RegisterForClicks("AnyUp")
   scanButton:SetScript("OnClick", function(self, button)
@@ -468,8 +483,8 @@ function UI:Create()
   progressBar:Hide()
 
   local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scroll:SetSize(LIST_WIDTH, 356)
-  scroll:SetPoint("TOPLEFT", 16, -128)
+  scroll:SetSize(LIST_WIDTH, 350)
+  scroll:SetPoint("TOPLEFT", 16, -142)
   frame.scroll = scroll
 
   local content = CreateFrame("Frame", nil, scroll)
@@ -484,7 +499,7 @@ function UI:Create()
   -- 表头栏：固定高度、与行使用完全相同的列 x/宽度，保证对齐
   local headerBar = CreateFrame("Frame", nil, frame)
   headerBar:SetSize(LIST_WIDTH, 22)
-  headerBar:SetPoint("TOPLEFT", 16, -100)
+  headerBar:SetPoint("TOPLEFT", 16, -116)
   local hbBg = headerBar:CreateTexture(nil, "BACKGROUND")
   hbBg:SetAllPoints()
   hbBg:SetColorTexture(0.09, 0.09, 0.11, 1)
@@ -538,8 +553,8 @@ function UI:Create()
   end
 
   local detailPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 384)
-  detailPanel:SetPoint("TOPRIGHT", -24, -100)
+  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 376)
+  detailPanel:SetPoint("TOPRIGHT", -24, -116)
   detailPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -559,7 +574,7 @@ function UI:Create()
   local bottom = CreateFrame("Frame", nil, frame)
   bottom:SetPoint("BOTTOMLEFT", 16, 16)
   bottom:SetPoint("BOTTOMRIGHT", -16, 16)
-  bottom:SetHeight(150)
+  bottom:SetHeight(160)
 
   local targetLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   targetLabel:SetPoint("TOPLEFT", 4, 0)
@@ -580,7 +595,7 @@ function UI:Create()
 
   local budgetLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   budgetLabel:SetPoint("LEFT", targetBox, "RIGHT", 16, 0)
-  budgetLabel:SetText("预算（金，0=不限）：")
+  budgetLabel:SetText("预算（金）：")
 
   budgetBox = CreateFrame("EditBox", nil, bottom, "InputBoxTemplate")
   budgetBox:SetSize(70, 20)
@@ -595,9 +610,9 @@ function UI:Create()
   end)
   budgetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
-  local function makeToggle(parent, label, getter, setter)
+  local function makeToggle(parent, label, tip, getter, setter)
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    btn:SetSize(120, 22)
+    btn:SetSize(104, 22)
     local function refresh()
       btn:SetText(label .. (getter() and "：开" or "：关"))
     end
@@ -606,11 +621,17 @@ function UI:Create()
       setter(not getter())
       refresh()
     end)
+    btn:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     refresh()
     return btn
   end
 
-  onlyUsableBtn = makeToggle(bottom, "仅可用箱子",
+  onlyUsableBtn = makeToggle(bottom, "仅可用", "只显示当前等级可用的箱子；关掉后锁定箱子会灰色显示在底部",
     function() return MF:Setting("onlyUsable") end,
     function(v) MF:SetSetting("onlyUsable", v) end)
   onlyUsableBtn:SetPoint("LEFT", budgetBox, "RIGHT", 16, 0)
@@ -620,7 +641,7 @@ function UI:Create()
     UI:Refresh()
   end)
 
-  dryRunBtn = makeToggle(bottom, "演练模式",
+  dryRunBtn = makeToggle(bottom, "演练", "开启时只计算总价、不实际下单",
     function() return MF:Setting("dryRun") end,
     function(v) MF:SetSetting("dryRun", v) end)
   dryRunBtn:SetPoint("LEFT", onlyUsableBtn, "RIGHT", 8, 0)
@@ -642,6 +663,21 @@ function UI:Create()
   planText:SetPoint("BOTTOMRIGHT", 4, 4)
   planText:SetJustifyH("LEFT")
   planText:SetJustifyV("TOP")
+
+  -- 暴露控件，供可选 EUI 皮肤使用
+  frame.title = title
+  frame.close = close
+  frame.statusText, frame.statusLeft, frame.statusRight = statusText, statusLeft, statusRight
+  frame.scanButton, frame.recalcButton, frame.diagButton = scanButton, recalcButton, diagButton
+  frame.buyButton, frame.listButton = buyButton, listButton
+  frame.targetBox, frame.budgetBox = targetBox, budgetBox
+  frame.targetLabel, frame.budgetLabel = targetLabel, budgetLabel
+  frame.onlyUsableToggle, frame.dryRunToggle = onlyUsableBtn, dryRunBtn
+  frame.detailPanel, frame.detailText, frame.planText = detailPanel, detailText, planText
+  frame.progressBar = progressBar
+  frame.scroll = scroll
+  frame.headerBar = headerBar
+  if MF.ApplyEUISkin then MF:ApplyEUISkin(MF.euiSkin) end
 
   selectedCrateID = nil
   frame:SetScript("OnShow", function() UI:Refresh() end)

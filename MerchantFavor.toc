@@ -6,6 +6,7 @@
 ## Notes-zhCN: 计算遭劫的板条箱的每点商人青睐成本，结合 Auctionator 价格数据与购物清单，一键采购。
 ## Notes-enUS: Cheapest Merchant's Favor via Waylaid Crates, using Auctionator price data and shopping lists.
 ## SavedVariables: MerchantFavorDB, MerchantFavorDiag
+## OptionalDeps: EllesmereUI
 ## X-Category: Auction/Economy
 ## IconTexture: Interface\Icons\inv_crate_07
 
@@ -17,5 +18,6 @@ Scanner.lua
 Engine.lua
 Purchase.lua
 UI.lua
+Skin.lua
 Diagnostics.lua
 Slash.lua

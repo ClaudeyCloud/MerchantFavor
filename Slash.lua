@@ -18,6 +18,7 @@ local function help()
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
     { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
     { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
+    { "/mf skin", "查看 EUI 皮肤接入状态" },
     { "/mf reset", "清空价格缓存" },
     { "/mf debug", "调试输出开关" },
   }
@@ -86,6 +87,12 @@ local function dispatch(msg)
       if MF.Engine then MF.Engine:Recompute() end
     else
       MF:Print("用法: /mf favor <箱子ID> <点数>   例: /mf favor 248690 15")
+    end
+  elseif cmd == "skin" then
+    if MF.GetEUISkinState then
+      MF:Print(MF:GetEUISkinState())
+    else
+      MF:Print("皮肤模块尚未加载。")
     end
   elseif cmd == "delay" then
     local v = tonumber(rest)
