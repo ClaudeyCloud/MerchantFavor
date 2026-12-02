@@ -904,10 +904,11 @@ function UI:Create()
   adv.euiLabel:SetJustifyH("LEFT")
   adv.euiLabel:SetWidth(880)
 
-  local hint = advPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  local hint = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   hint:SetPoint("TOPLEFT", 12, -294)
   hint:SetJustifyH("LEFT")
   hint:SetWidth(880)
+  hint:SetTextColor(0.55, 0.55, 0.55)
   hint:SetText("说明：智能扫描 = 先扫箱子，再只扫\"在售箱子\"实际用得到的材料；全量扫描 = 所有箱子 + 所有材料。"
     .. "两者都受服务器限频（约 100 次搜索/分钟）保护，间隔过小会被自动退避。")
 
