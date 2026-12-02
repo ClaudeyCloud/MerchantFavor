@@ -585,7 +585,7 @@ function UI:Create()
 
   -- 页签栏：带底色与分隔线，当前页高亮 + 金色下划线，视觉上属于下方内容区
   local tabBar = CreateFrame("Frame", nil, frame)
-  tabBar:SetSize(LIST_WIDTH, 30)
+  tabBar:SetSize(FRAME_WIDTH - 32, 30)
   tabBar:SetPoint("TOPLEFT", 16, -112)
   local tbBg = tabBar:CreateTexture(nil, "BACKGROUND")
   tbBg:SetAllPoints()
@@ -990,7 +990,7 @@ function UI:Create()
   end)
 
   local tolLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  tolLabel:SetPoint("TOPLEFT", 200, -188)
+  tolLabel:SetPoint("TOPLEFT", 360, -188)
   tolLabel:SetText("涨价容忍（%）：")
   adv.tolBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
   adv.tolBox:SetSize(60, 20)
