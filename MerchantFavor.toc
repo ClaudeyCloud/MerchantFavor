@@ -8,7 +8,6 @@
 ## SavedVariables: MerchantFavorDB, MerchantFavorDiag
 ## X-Category: Auction/Economy
 ## IconTexture: Interface\Icons\inv_crate_07
-## AllowLoadGameType: camelot
 
 Core.lua
 Data.lua
