@@ -1,0 +1,63 @@
+# MerchantFavor · 开发状态（给并行 session 看的最新状态）
+
+> 更新：2026-12-03 · session 8043c15a · 详细记录见 `~/.dsh/memory/log/2026-12/2026-12-03-8043c15a.md`
+> 仓库：`E:\World of Warcraft\_forever_\Interface\AddOns\MerchantFavor`（git）
+> 目标：基于 Auctionator 的「商人青睐」AH 套利插件（WoW Forever / 魔兽世界：无限，部落 Lv28）
+
+## 当前进度速览
+
+- 可运行版本 v0.1.0 已在游戏内加载过；扫描、排行、方案、UI、EUI 皮肤均已实现。
+- 待进游戏验证：两页签/高级页布局、EUI 皮肤、一键购买实测。
+- 数据：30 箱子 / 96 材料 / 313 配方（`tools/gen_data.py` 生成；青睐值高级/大师级为估算，带 `?`）。
+
+## 文件地图
+
+| 文件 | 职责 |
+|---|---|
+| `Core.lua` | 命名空间、SavedVariables、默认设置、事件 |
+| `Data.lua` | 生成数据：crates/materials/recipes/priceIDs（**勿手改**） |
+| `Util.lua` | 物品信息（C_Item 封装）、金银铜图标、背包计数 |
+| `Prices.lua` | 价格双源：实时扫描缓存 / Auctionator 价格库；参考价标记 |
+| `Scanner.lua` | 定向扫描：智能两阶段 / 全量；只有当前等级可用箱子（可配）；TTL；限流退避 |
+| `Engine.lua` | 金币/青睐排行、等级过滤、贪心采购方案 |
+| `Purchase.lua` | Auctionator 购物清单 + 一键购买状态机（默认演练） |
+| `UI.lua` | 两个页签（排行/高级）、排序表、金币图标、详情、方案、高级选项 |
+| `Skin.lua` | 可选 EllesmereUI 皮肤（官方 RegisterSkin API） |
+| `Diagnostics.lua` | 环境探测（写 MerchantFavorDiag） |
+| `Slash.lua` | `/mf` 命令 |
+| `tools/` | gen_data.py / lua_check.py / test_engine.py / analyze_prices.py |
+| `docs/eui-integration.md` | EUI 皮肤调研全文 |
+
+## 关键环境事实
+
+- 客户端 1.60.1.71139，Interface 16001，mainline/camelot 内核（12.x API）。
+- Auctionator 358：`Auctionator.API.v1`（价格/购物清单/DB 更新）可用；`IsForever` 分支。
+- SavedVariables：`WTF/Account/213716740#2/SavedVariables/MerchantFavor.lua`。
+- 离线测试：Python `lupa` 提供 Lua 5.1（`tools/test_engine.py` 已通过）。
+
+## 必读的客户端坑
+
+1. 全局 `GetItemInfo` 已移除 → 用 `C_Item.*`。
+2. `UICheckBoxTemplate` 已移除 → 自绘勾选框。
+3. `C_AuctionHouse.SendSearchQuery` 一次一个 itemKey，限 100 次/分钟；结果事件分 commodity/item 两种。
+4. 金钱用 `|TInterface\MoneyFrame\UI-*Icon:12:12|t` 内联贴图。
+5. EUI：`SetBackdrop(nil)` 后再 `S.Shell`；Shell 顶栏 25px，标题移 -12.5；需 `EllesmereUIBlizzardSkin` + 第三方美化开关。
+6. PowerShell 写 Lua 带 BOM 会出问题 → 写完剥 BOM。
+
+## 提交/验证约定
+
+```powershell
+python tools\lua_check.py      # Lua 5.1 语法
+python tools\test_engine.py    # 离线逻辑
+python tools\analyze_prices.py --level 28 --target 100   # 用真实 SavedVariables 验算
+```
+
+- 小步 commit，message 末带 `[session:<8位id>]`；并行 session 按文件分工，别同时改 `UI.lua`。
+- 改数据：先 `python tools/gen_data.py` 再提交 `Data.lua`。
+
+## 已知待办
+
+1. 实测一键购买（commodity → `ConfirmCommoditiesPurchase`；非 commodity 回退 `PlaceBid`）。
+2. 青睐值校准（`/mf favor <ID> <点数>`）；考虑交箱自动校准。
+3. 核对 Auctionator 参考价是否整组价（当前标 `~` 且不进方案）。
+4. 可选：配方目标规划、库存抵扣、工匠文书/声望、价格历史。
