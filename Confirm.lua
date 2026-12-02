@@ -59,8 +59,8 @@ local function createFrame()
   -- 会盖住对话框内容并吞掉按钮点击，表现为“全屏压黑 + 空白小窗”）
   overlay = CreateFrame("Frame", nil, UIParent)
   overlay:SetAllPoints(UIParent)
-  overlay:SetFrameStrata("FULLSCREEN_DIALOG")
-  overlay:SetFrameLevel(10)
+  overlay:SetFrameStrata("FULLSCREEN")
+  overlay:SetFrameLevel(1)
   overlay:EnableMouse(true)
   overlay:Hide()
   local bg = overlay:CreateTexture(nil, "BACKGROUND")
@@ -183,8 +183,10 @@ function Confirm:Ask(opts)
     overlay:Hide()
     return false
   end
+  f:Raise()
   if overlay then overlay:Show() end
   f:Show()
+  f:Raise()
   if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN then
     pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPEN)
   end

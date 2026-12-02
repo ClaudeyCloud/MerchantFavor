@@ -315,17 +315,6 @@ function Scanner:Start(opts)
   S.lastSentAt = 0
   S.onDone = opts.onDone
 
-  -- 指定物品集合（例如“只扫当前选中箱子 + 它的所有可选材料”）
-  if opts.ids and #opts.ids > 0 then
-    S.custom = true
-    local ids = {}
-    for _, id in ipairs(opts.ids) do ids[#ids + 1] = id end
-    MF:Print(("开始扫描指定对象：%d 件物品（仅与当前箱子相关）。"):format(#ids))
-    startPhase(1, ids)
-    return true
-  end
-  S.custom = false
-
   local onlyUsable = MF:Setting("scanOnlyUsable") ~= false
   local crateQueue = {}
   for id, crate in pairs(MF.Data.crates) do
@@ -338,6 +327,18 @@ function Scanner:Start(opts)
 
   MF.Prices:ScanBegin()
   frame:Show()
+
+  -- 指定物品集合（例如“只扫当前选中箱子 + 它的所有可选材料”）
+  if opts.ids and #opts.ids > 0 then
+    S.custom = true
+    local ids = {}
+    for _, id in ipairs(opts.ids) do ids[#ids + 1] = id end
+    MF:Print(("开始扫描指定对象：%d 件物品（仅与当前箱子相关）。"):format(#ids))
+    startPhase(1, ids)
+    return true
+  end
+  S.custom = false
+
   MF:Print(("开始扫描（%s模式，%s）：阶段1 扫 %d 个箱子。"):format(
     S.mode == "full" and "全量" or "智能（仅当前等级可用箱子）",
     S.force and "强制刷新" or "跳过缓存",

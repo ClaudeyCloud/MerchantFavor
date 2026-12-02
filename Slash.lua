@@ -21,6 +21,7 @@ local function help()
     { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
     { "/mf depth <材料件> [箱子件]", "取价深度（默认材料100/箱子10，0=最低价）" },
     { "/mf skin", "查看 EUI 皮肤接入状态" },
+    { "/mf testconfirm", "测试购买确认框是否正常" },
     { "/mf refresh", "手动重算（通常自动，一般无需使用）" },
     { "/mf reset", "清空价格缓存" },
     { "/mf debug", "调试输出开关" },
@@ -60,6 +61,19 @@ local function dispatch(msg)
     if MF.UI then
       MF.UI:Show()
       MF.UI:SetTab("adv")
+    end
+  elseif cmd == "testconfirm" then
+    if MF.Confirm then
+      MF.Confirm:Ask{
+        title = "测试确认框",
+        lines = {
+          "如果你能看到这行文字和下面的按钮，说明确认框正常。",
+          { text = "红色行：这是错误色示例。", color = MF.Confirm.COLOR.red },
+          "点「关闭」或按 Esc 结束。",
+        },
+        buttons = { { text = "关闭" } },
+        onCancel = function() MF:Print("测试确认框已关闭。") end,
+      }
     end
   elseif cmd == "refresh" then
     if MF.UI and MF.UI.Refresh then
