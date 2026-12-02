@@ -267,11 +267,13 @@ function UI:Create()
   frame:SetSize(FRAME_WIDTH, FRAME_HEIGHT)
   frame:SetPoint("CENTER")
   frame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true, tileSize = 32, edgeSize = 32,
+    tile = true, tileSize = 16, edgeSize = 32,
     insets = { left = 8, right = 8, top = 8, bottom = 8 },
   })
+  frame:SetBackdropColor(0.035, 0.035, 0.045, 1)
+  frame:SetBackdropBorderColor(0.55, 0.45, 0.25, 1)
   frame:SetMovable(true)
   frame:EnableMouse(true)
   frame:RegisterForDrag("LeftButton")
@@ -336,6 +338,9 @@ function UI:Create()
   progressBar:SetSize(240, 16)
   progressBar:SetPoint("LEFT", diagButton, "RIGHT", 12, 0)
   progressBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  local pbBg = progressBar:CreateTexture(nil, "BACKGROUND")
+  pbBg:SetAllPoints()
+  pbBg:SetColorTexture(0.02, 0.02, 0.03, 1)
   progressBar:SetStatusBarColor(0.2, 0.8, 0.4)
   progressBar.text = progressBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   progressBar.text:SetPoint("CENTER")
@@ -379,12 +384,13 @@ function UI:Create()
   detailPanel:SetSize(FRAME_WIDTH - 440 - 24, 340)
   detailPanel:SetPoint("TOPRIGHT", -24, -96)
   detailPanel:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = true, tileSize = 16, edgeSize = 16,
     insets = { left = 4, right = 4, top = 4, bottom = 4 },
   })
-  detailPanel:SetBackdropColor(0, 0, 0, 0.6)
+  detailPanel:SetBackdropColor(0.07, 0.07, 0.085, 1)
+  detailPanel:SetBackdropBorderColor(0.35, 0.35, 0.4, 1)
 
   detailText = detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   detailText:SetPoint("TOPLEFT", 8, -8)
