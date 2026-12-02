@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: 商人青睐助手
+## Title-enUS: MerchantFavor
+## Author: A
+## Version: 0.1.0
+## Notes-zhCN: 计算遭劫的板条箱的每点商人青睐成本，结合 Auctionator 价格数据与购物清单，一键采购。
+## Notes-enUS: Cheapest Merchant's Favor via Waylaid Crates, using Auctionator price data and shopping lists.
+## SavedVariables: MerchantFavorDB, MerchantFavorDiag
+## X-Category: Auction/Economy
+## IconTexture: Interface\Icons\inv_crate_07
+## AllowLoadGameType: camelot
+
+Core.lua
+Data.lua
+Util.lua
+Prices.lua
+Scanner.lua
+Engine.lua
+Purchase.lua
+UI.lua
+Diagnostics.lua
+Slash.lua

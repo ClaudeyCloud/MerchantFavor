@@ -1,0 +1,113 @@
+-- MerchantFavor (商人青睐助手)
+-- 基于 Auctionator 的拍卖行价格数据与购物清单，计算"遭劫的板条箱"的每点青睐成本，
+-- 找出最便宜的材料组合，并支持一键采购。
+--
+-- Core.lua: 命名空间、SavedVariables、设置、事件、通用工具。
+
+local addonName, MF = ...
+
+_G.MerchantFavor = MF
+
+MF.NAME = addonName
+MF.VERSION = "0.1.0"
+MF.CALLER = "MerchantFavor"
+MF.DEBUG = false
+
+MF.L = {
+  prefix = "|cff33ff99[商人青睐]|r ",
+  loaded = "已加载 v%s。输入 |cffffff00/mf|r 打开界面，|cffffff00/mf diag|r 输出诊断。",
+}
+
+local DEFAULTS = {
+  -- 价格来源优先级: "scan" = 本插件实时扫描, "auctionator" = Auctionator 价格库
+  priceSource = "scan",
+  -- 扫描
+  scanBatchSize = 25,        -- 每次 C_AuctionHouse 查询的物品数；出问题可设为 1
+  scanDelay = 0.6,           -- 两次查询间隔（秒）
+  scanTimeout = 5.0,         -- 单批结果等待超时（秒）
+  -- 计算
+  onlyUsable = true,         -- 只显示当前角色等级可用的箱子
+  useBagStock = false,       -- 预留：扣除背包里已有的材料
+  -- 采购
+  targetFavor = 300,         -- 目标青睐点数
+  budget = 0,                -- 金币预算（铜币），0 = 不限
+  maxPriceMultiplier = 1.10, -- 一键购买时允许的单价上限（相对扫描价）
+  dryRun = true,             -- 一键购买默认为演练（只算不买）
+  shoppingListName = "商人青睐采购",
+}
+
+function MF:Print(msg)
+  DEFAULT_CHAT_FRAME:AddMessage(self.L.prefix .. tostring(msg))
+end
+
+function MF:Debug(msg)
+  if self.DEBUG then
+    self:Print("|cff888888" .. tostring(msg) .. "|r")
+  end
+end
+
+function MF:InitDB()
+  MerchantFavorDB = MerchantFavorDB or {}
+  local db = MerchantFavorDB
+  db.settings = db.settings or {}
+  for k, v in pairs(DEFAULTS) do
+    if db.settings[k] == nil then
+      db.settings[k] = v
+    end
+  end
+  db.prices = db.prices or {}
+  db.priceMeta = db.priceMeta or {}
+  db.favorOverride = db.favorOverride or {}
+  db.lastScan = db.lastScan or 0
+  self.db = db
+end
+
+function MF:Setting(key)
+  return self.db and self.db.settings[key]
+end
+
+function MF:SetSetting(key, value)
+  if self.db then
+    self.db.settings[key] = value
+  end
+end
+
+-- 青睐值：优先使用玩家校准值
+function MF:GetFavor(crate)
+  local override = self.db and self.db.favorOverride[crate.id]
+  if override then
+    return override, true
+  end
+  return crate.favor, false
+end
+
+function MF:SetFavorOverride(crateID, value)
+  if not self.db then return end
+  if value then
+    self.db.favorOverride[crateID] = value
+  else
+    self.db.favorOverride[crateID] = nil
+  end
+end
+
+function MF:IsCrateUsable(crate)
+  if not self:Setting("onlyUsable") then
+    return true
+  end
+  local level = UnitLevel("player") or 0
+  return level >= (crate.req or 0)
+end
+
+local eventFrame = CreateFrame("Frame")
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:SetScript("OnEvent", function(self, event, arg1)
+  if event == "ADDON_LOADED" and arg1 == addonName then
+    MF:InitDB()
+    MF.loaded = true
+  elseif event == "PLAYER_LOGIN" then
+    MF:Print(string.format(MF.L.loaded, MF.VERSION))
+    if MF.Prices then MF.Prices:Init() end
+    if MF.Engine then MF.Engine:Recompute() end
+  end
+end)

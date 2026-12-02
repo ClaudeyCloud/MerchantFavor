@@ -1,0 +1,448 @@
+-- UI.lua: 主界面（排行、材料明细、采购方案、设置）。
+
+local addonName, MF = ...
+
+local UI = {}
+MF.UI = UI
+
+local ROW_HEIGHT = 22
+local MAX_ROWS = 40
+local FRAME_WIDTH = 860
+local FRAME_HEIGHT = 620
+
+local frame
+local rows = {}
+local statusText
+local scanButton, recalcButton, diagButton, listButton, buyButton
+local targetBox, budgetBox
+local onlyUsableCheck, dryRunCheck
+local progressBar
+local detailText, planText
+local selectedCrateID
+
+local function ensureDB()
+  return MF.db
+end
+
+local function trimCrateName(name)
+  return (name:gsub("^遭劫的板条箱：", ""))
+end
+
+local function makeRow(parent, index)
+  local row = CreateFrame("Button", nil, parent)
+  row:SetSize(FRAME_WIDTH - 440, ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+
+  row.bg = row:CreateTexture(nil, "BACKGROUND")
+  row.bg:SetAllPoints()
+  row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.04 or 0.02)
+
+  row.sel = row:CreateTexture(nil, "BACKGROUND")
+  row.sel:SetAllPoints()
+  row.sel:SetColorTexture(0.2, 0.8, 0.4, 0.25)
+  row.sel:Hide()
+
+  row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  row.name:SetPoint("LEFT", 4, 0)
+  row.name:SetWidth(190)
+  row.name:SetJustifyH("LEFT")
+
+  row.favor = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  row.favor:SetPoint("LEFT", 200, 0)
+  row.favor:SetWidth(40)
+  row.favor:SetJustifyH("RIGHT")
+
+  row.total = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  row.total:SetPoint("LEFT", 246, 0)
+  row.total:SetWidth(70)
+  row.total:SetJustifyH("RIGHT")
+
+  row.gpf = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  row.gpf:SetPoint("LEFT", 320, 0)
+  row.gpf:SetWidth(70)
+  row.gpf:SetJustifyH("RIGHT")
+
+  row.qty = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  row.qty:SetPoint("LEFT", 394, 0)
+  row.qty:SetWidth(40)
+  row.qty:SetJustifyH("RIGHT")
+
+  row:SetScript("OnClick", function(self)
+    selectedCrateID = self.crateID
+    UI:RenderRows()
+    UI:RenderDetail()
+  end)
+  return row
+end
+
+local function formatGpf(row)
+  if not row.valid then return "|cff888888" .. (row.reason or "-") .. "|r" end
+  return MF.Util.Money(row.gpf, true)
+end
+
+function UI:RenderRows()
+  local engine = MF.Engine
+  if not engine then return end
+  local list = engine.rows or {}
+  for i = 1, MAX_ROWS do
+    local row = rows[i]
+    if row then
+      local data = list[i]
+      if data then
+        row.crateID = data.crateID
+        row.name:SetText(trimCrateName(data.crate.name))
+        if data.valid then
+          row.name:SetTextColor(1, 1, 1)
+          row.favor:SetText(tostring(data.favor) .. (data.favorEstimated and "?" or ""))
+          row.total:SetText(MF.Util.Money(data.total, true))
+          row.gpf:SetText(MF.Util.Money(data.gpf, true))
+          row.qty:SetText(data.crateQty > 0 and tostring(data.crateQty) or "-")
+          row.favor:SetTextColor(0.9, 0.9, 0.4)
+          row.total:SetTextColor(1, 0.82, 0)
+          row.gpf:SetTextColor(0.6, 1, 0.6)
+        else
+          row.name:SetTextColor(0.6, 0.6, 0.6)
+          row.favor:SetText(tostring(data.favor) .. (data.favorEstimated and "?" or ""))
+          row.favor:SetTextColor(0.6, 0.6, 0.6)
+          row.total:SetText("|cff888888" .. (data.reason or "-") .. "|r")
+          row.gpf:SetText("")
+          row.qty:SetText("")
+        end
+        row.sel:SetShown(selectedCrateID == data.crateID)
+        row:Show()
+      else
+        row:Hide()
+      end
+    end
+  end
+  local content = frame.scrollChild
+  if content then
+    content:SetHeight(math.max(1, math.min(#list, MAX_ROWS)) * ROW_HEIGHT)
+  end
+end
+
+function UI:GetSelectedRow()
+  local engine = MF.Engine
+  if not engine then return nil end
+  for _, r in ipairs(engine.rows or {}) do
+    if r.crateID == selectedCrateID then return r end
+  end
+  return nil
+end
+
+function UI:RenderDetail()
+  local row = self:GetSelectedRow()
+  if not row then
+    detailText:SetText("|cff888888点击左侧列表查看箱子详情。|r")
+    return
+  end
+  local lines = {}
+  lines[#lines + 1] = "|cffffff00" .. row.crate.name .. "|r"
+  lines[#lines + 1] = ("需要等级 %d · %s品质 · %d%s 青睐"):format(
+    row.crate.req,
+    row.crate.quality == 1 and "白色" or "绿色",
+    row.favor, row.favorEstimated and "（估算）" or "")
+  lines[#lines + 1] = "箱子单价：" .. (row.crateUnit and MF.Util.Money(row.crateUnit, true) or "|cffff5555无价格|r")
+    .. "   可购：" .. (row.crateQty > 0 and row.crateQty or "?")
+  lines[#lines + 1] = " "
+  lines[#lines + 1] = "|cffffff00可选材料组合（按总成本排序）：|r"
+
+  local opts = {}
+  for _, o in ipairs(row.options) do
+    opts[#opts + 1] = o
+  end
+  table.sort(opts, function(a, b)
+    if a.valid ~= b.valid then return a.valid end
+    if a.valid then return a.total < b.total end
+    return false
+  end)
+
+  for _, o in ipairs(opts) do
+    if o.valid then
+      local star = (o.index == row.bestIndex) and "|cff33ff99*|r " or "  "
+      lines[#lines + 1] = ("%s%d×%s %s → %s"):format(
+        star, o.qty, o.matName, MF.Util.Money(o.matUnit, true), MF.Util.Money(o.cost, true))
+    else
+      lines[#lines + 1] = ("  %d×%s |cffff5555缺价格|r"):format(o.qty, o.matName)
+    end
+  end
+  if row.valid then
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = ("|cff99ff99每点青睐 ≈ %s|r"):format(MF.Util.Money(row.gpf, true))
+  end
+  lines[#lines + 1] = " "
+  lines[#lines + 1] = "|cff888888校准青睐值：/mf favor " .. row.crateID .. " <点数>|r"
+  detailText:SetText(table.concat(lines, "\n"))
+end
+
+function UI:RenderPlan()
+  local plan = MF.Engine:BuildPlan({ targetFavor = tonumber(targetBox:GetText()) or MF:Setting("targetFavor") })
+  local lines = {}
+  if not plan or not plan.entries or #plan.entries == 0 then
+    lines[#lines + 1] = "|cffffaa00" .. (plan and plan.reason or "无法生成方案") .. "|r"
+  else
+    lines[#lines + 1] = ("目标 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
+      plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost, true))
+    for _, e in ipairs(plan.entries) do
+      lines[#lines + 1] = ("%s ×%d（%s青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
+    end
+    lines[#lines + 1] = "材料：" .. (#plan.materials) .. " 种"
+  end
+  planText:SetText(table.concat(lines, "\n"))
+end
+
+function UI:RefreshStatus()
+  local parts = {}
+  local src = MF:Setting("priceSource")
+  parts[#parts + 1] = ("价格来源：%s"):format(src == "auctionator" and "Auctionator" or "实时扫描")
+  local age = MF.Prices:LastScanAge()
+  if age then
+    parts[#parts + 1] = ("上次扫描：%s前"):format(
+      age < 120 and (age .. "秒") or (math.floor(age / 60) .. "分钟"))
+  else
+    parts[#parts + 1] = "尚未扫描"
+  end
+  parts[#parts + 1] = MF.Prices:HasAuctionator() and "|cff99ff99Auctionator 已连接|r" or "|cffff8888未检测到 Auctionator|r"
+  if MF.Scanner and MF.Scanner:IsAuctionHouseOpen() then
+    parts[#parts + 1] = "|cff99ff99拍卖行已打开|r"
+  else
+    parts[#parts + 1] = "|cff888888拍卖行未打开|r"
+  end
+  statusText:SetText(table.concat(parts, "   "))
+end
+
+function UI:SetScanProgress(done, total, pct)
+  if not progressBar then return end
+  if not total or total == 0 then
+    progressBar:Hide()
+  else
+    progressBar:Show()
+    progressBar:SetMinMaxValues(0, total)
+    progressBar:SetValue(done)
+    progressBar.text:SetText(("%d/%d"):format(done, total))
+  end
+end
+
+function UI:Refresh()
+  if not frame then return end
+  MF.Engine:Recompute()
+  self:RenderRows()
+  self:RenderDetail()
+  self:RenderPlan()
+  self:RefreshStatus()
+end
+
+function UI:Create()
+  frame = CreateFrame("Frame", "MerchantFavorFrame", UIParent, "BackdropTemplate")
+  frame:SetSize(FRAME_WIDTH, FRAME_HEIGHT)
+  frame:SetPoint("CENTER")
+  frame:SetBackdrop({
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true, tileSize = 32, edgeSize = 32,
+    insets = { left = 8, right = 8, top = 8, bottom = 8 },
+  })
+  frame:SetMovable(true)
+  frame:EnableMouse(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetClampedToScreen(true)
+  frame:SetFrameStrata("DIALOG")
+  tinsert(UISpecialFrames, "MerchantFavorFrame")
+
+  local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  title:SetPoint("TOP", 0, -16)
+  title:SetText("商人青睐助手")
+  frame.title = title
+
+  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -8, -8)
+
+  statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  statusText:SetPoint("TOPLEFT", 20, -42)
+  statusText:SetPoint("TOPRIGHT", -20, -42)
+  statusText:SetJustifyH("LEFT")
+
+  scanButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  scanButton:SetSize(110, 24)
+  scanButton:SetPoint("TOPLEFT", 20, -66)
+  scanButton:SetText("扫描拍卖行")
+  scanButton:SetScript("OnClick", function()
+    if MF.Scanner then MF.Scanner:ScanAll() end
+  end)
+
+  recalcButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  recalcButton:SetSize(80, 24)
+  recalcButton:SetPoint("LEFT", scanButton, "RIGHT", 8, 0)
+  recalcButton:SetText("重新计算")
+  recalcButton:SetScript("OnClick", function() UI:Refresh() end)
+
+  diagButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  diagButton:SetSize(70, 24)
+  diagButton:SetPoint("LEFT", recalcButton, "RIGHT", 8, 0)
+  diagButton:SetText("诊断")
+  diagButton:SetScript("OnClick", function()
+    if MF.Diagnostics then MF.Diagnostics.Run() end
+  end)
+
+  progressBar = CreateFrame("StatusBar", nil, frame)
+  progressBar:SetSize(240, 16)
+  progressBar:SetPoint("LEFT", diagButton, "RIGHT", 12, 0)
+  progressBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  progressBar:SetStatusBarColor(0.2, 0.8, 0.4)
+  progressBar.text = progressBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  progressBar.text:SetPoint("CENTER")
+  progressBar:Hide()
+
+  -- 排行榜滚动区
+  local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+  scroll:SetSize(FRAME_WIDTH - 440, 340)
+  scroll:SetPoint("TOPLEFT", 16, -96)
+  frame.scroll = scroll
+
+  local header = CreateFrame("Frame", nil, frame)
+  header:SetSize(FRAME_WIDTH - 440, 18)
+  header:SetPoint("BOTTOMLEFT", scroll, "TOPLEFT", 0, 4)
+  local cols = {
+    { "箱子", 4, 190, "LEFT" },
+    { "青睐", 200, 40, "RIGHT" },
+    { "总成本", 246, 70, "RIGHT" },
+    { "金币/青睐", 320, 70, "RIGHT" },
+    { "库存", 394, 40, "RIGHT" },
+  }
+  for _, c in ipairs(cols) do
+    local fs = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("LEFT", c[2], 0)
+    fs:SetWidth(c[3])
+    fs:SetJustifyH(c[4])
+    fs:SetText("|cffaaaaaa" .. c[1] .. "|r")
+  end
+
+  local content = CreateFrame("Frame", nil, scroll)
+  content:SetSize(FRAME_WIDTH - 440, 1)
+  scroll:SetScrollChild(content)
+  frame.scrollChild = content
+
+  for i = 1, MAX_ROWS do
+    rows[i] = makeRow(content, i)
+  end
+
+  -- 详情
+  local detailPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  detailPanel:SetSize(FRAME_WIDTH - 440 - 24, 340)
+  detailPanel:SetPoint("TOPRIGHT", -24, -96)
+  detailPanel:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+  })
+  detailPanel:SetBackdropColor(0, 0, 0, 0.6)
+
+  detailText = detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  detailText:SetPoint("TOPLEFT", 8, -8)
+  detailText:SetPoint("BOTTOMRIGHT", -8, 8)
+  detailText:SetJustifyH("LEFT")
+  detailText:SetJustifyV("TOP")
+  detailText:SetSpacing(2)
+
+  -- 底部控制区
+  local bottom = CreateFrame("Frame", nil, frame)
+  bottom:SetPoint("BOTTOMLEFT", 16, 16)
+  bottom:SetPoint("BOTTOMRIGHT", -16, 16)
+  bottom:SetHeight(150)
+
+  local targetLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  targetLabel:SetPoint("TOPLEFT", 4, 0)
+  targetLabel:SetText("目标青睐：")
+
+  targetBox = CreateFrame("EditBox", nil, bottom, "InputBoxTemplate")
+  targetBox:SetSize(70, 20)
+  targetBox:SetPoint("LEFT", targetLabel, "RIGHT", 4, 0)
+  targetBox:SetAutoFocus(false)
+  targetBox:SetNumeric(true)
+  targetBox:SetText(tostring(MF:Setting("targetFavor") or 300))
+  targetBox:SetScript("OnEnterPressed", function(self)
+    MF:SetSetting("targetFavor", tonumber(self:GetText()) or 300)
+    self:ClearFocus()
+    UI:Refresh()
+  end)
+  targetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  local budgetLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  budgetLabel:SetPoint("LEFT", targetBox, "RIGHT", 16, 0)
+  budgetLabel:SetText("预算（金，0=不限）：")
+
+  budgetBox = CreateFrame("EditBox", nil, bottom, "InputBoxTemplate")
+  budgetBox:SetSize(70, 20)
+  budgetBox:SetPoint("LEFT", budgetLabel, "RIGHT", 4, 0)
+  budgetBox:SetAutoFocus(false)
+  budgetBox:SetNumeric(true)
+  budgetBox:SetText(tostring(math.floor((MF:Setting("budget") or 0) / 10000)))
+  budgetBox:SetScript("OnEnterPressed", function(self)
+    MF:SetSetting("budget", (tonumber(self:GetText()) or 0) * 10000)
+    self:ClearFocus()
+    UI:Refresh()
+  end)
+  budgetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  onlyUsableCheck = CreateFrame("CheckButton", nil, bottom, "UICheckBoxTemplate")
+  onlyUsableCheck:SetSize(20, 20)
+  onlyUsableCheck:SetPoint("LEFT", budgetBox, "RIGHT", 20, 0)
+  onlyUsableCheck:SetChecked(MF:Setting("onlyUsable"))
+  onlyUsableCheck:SetScript("OnClick", function(self)
+    MF:SetSetting("onlyUsable", self:GetChecked() and true or false)
+    UI:Refresh()
+  end)
+  local onlyLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  onlyLabel:SetPoint("LEFT", onlyUsableCheck, "RIGHT", 2, 0)
+  onlyLabel:SetText("仅显示可用")
+
+  dryRunCheck = CreateFrame("CheckButton", nil, bottom, "UICheckBoxTemplate")
+  dryRunCheck:SetSize(20, 20)
+  dryRunCheck:SetPoint("LEFT", onlyLabel, "RIGHT", 16, 0)
+  dryRunCheck:SetChecked(MF:Setting("dryRun"))
+  dryRunCheck:SetScript("OnClick", function(self)
+    MF:SetSetting("dryRun", self:GetChecked() and true or false)
+  end)
+  local dryLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  dryLabel:SetPoint("LEFT", dryRunCheck, "RIGHT", 2, 0)
+  dryLabel:SetText("演练模式")
+
+  listButton = CreateFrame("Button", nil, bottom, "UIPanelButtonTemplate")
+  listButton:SetSize(150, 24)
+  listButton:SetPoint("TOPRIGHT", -4, 0)
+  listButton:SetText("生成 Auctionator 清单")
+  listButton:SetScript("OnClick", function() MF.Purchase:CreateShoppingList() end)
+
+  buyButton = CreateFrame("Button", nil, bottom, "UIPanelButtonTemplate")
+  buyButton:SetSize(110, 24)
+  buyButton:SetPoint("RIGHT", listButton, "LEFT", -8, 0)
+  buyButton:SetText("一键购买")
+  buyButton:SetScript("OnClick", function() MF.Purchase:Start() end)
+
+  planText = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  planText:SetPoint("TOPLEFT", 4, -32)
+  planText:SetPoint("BOTTOMRIGHT", 4, 4)
+  planText:SetJustifyH("LEFT")
+  planText:SetJustifyV("TOP")
+
+  selectedCrateID = nil
+  frame:SetScript("OnShow", function() UI:Refresh() end)
+  frame:Hide()
+end
+
+function UI:Toggle()
+  if not frame then self:Create() end
+  if frame:IsShown() then
+    frame:Hide()
+  else
+    frame:Show()
+  end
+end
+
+function UI:Show()
+  if not frame then self:Create() end
+  frame:Show()
+end
