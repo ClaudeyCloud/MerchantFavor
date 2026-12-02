@@ -352,10 +352,14 @@ function UI:RenderPlan()
   planText:SetText(table.concat(lines, "\n"))
 end
 
--- 拍卖行开关状态：改为事件驱动实时刷新（AUCTION_HOUSE_SHOW / CLOSED），零轮询开销
-function UI:UpdateAHStatus()
+-- 拍卖行开关状态：事件驱动实时刷新（AUCTION_HOUSE_SHOW / CLOSED），零轮询开销
+function UI:SetAHStatus(open)
   if not statusRight then return end
-  self:UpdateAHStatus()
+  statusRight:SetText(open and "|cff99ff99拍卖行已打开|r" or "|cff888888拍卖行未打开|r")
+end
+
+function UI:UpdateAHStatus()
+  self:SetAHStatus(MF.Scanner and MF.Scanner:IsAuctionHouseOpen())
 end
 
 function UI:RefreshStatus()
@@ -371,8 +375,7 @@ function UI:RefreshStatus()
   statusLeft:SetText(("|cff33ff99角色 Lv%d|r   可用箱子 |cffffffff%d|r / |cff888888%d|r%s"):format(
     level, usableCount, totalCount, lockNote))
 
-  local ahOpen = MF.Scanner and MF.Scanner:IsAuctionHouseOpen()
-  statusRight:SetText(ahOpen and "|cff99ff99拍卖行已打开|r" or "|cff888888拍卖行未打开|r")
+  self:UpdateAHStatus()
 
   local parts = {}
   parts[#parts + 1] = "价格：" .. (MF:Setting("priceSource") == "auctionator" and "Auctionator 价格库" or "实时扫描")
@@ -939,8 +942,9 @@ function UI:Create()
 
   frame:RegisterEvent("AUCTION_HOUSE_SHOW")
   frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
-  frame:SetScript("OnEvent", function()
-    UI:UpdateAHStatus()
+  frame:SetScript("OnEvent", function(_, event)
+    -- 直接按事件判定，避免 AUCTION_HOUSE_CLOSED 触发时窗口尚未隐藏导致状态滞后
+    UI:SetAHStatus(event == "AUCTION_HOUSE_SHOW")
   end)
 
   selectedCrateID = nil
