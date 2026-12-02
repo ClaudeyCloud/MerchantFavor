@@ -203,6 +203,9 @@ function UI:RefreshStatus()
     parts[#parts + 1] = "尚未扫描"
   end
   parts[#parts + 1] = MF.Prices:HasAuctionator() and "|cff99ff99Auctionator 已连接|r" or "|cffff8888未检测到 Auctionator|r"
+  local cached = 0
+  for _ in pairs(MF.Prices.cache or {}) do cached = cached + 1 end
+  parts[#parts + 1] = ("缓存 %d 种（保存在 SavedVariables）"):format(cached)
   if MF.Scanner and MF.Scanner:IsAuctionHouseOpen() then
     parts[#parts + 1] = "|cff99ff99拍卖行已打开|r"
   else
@@ -403,28 +406,36 @@ function UI:Create()
   end)
   budgetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
-  onlyUsableCheck = CreateFrame("CheckButton", nil, bottom, "UICheckBoxTemplate")
-  onlyUsableCheck:SetSize(20, 20)
-  onlyUsableCheck:SetPoint("LEFT", budgetBox, "RIGHT", 20, 0)
-  onlyUsableCheck:SetChecked(MF:Setting("onlyUsable"))
+  -- 12.x 移除了 UICheckBoxTemplate，这里用普通按钮做开关，避免模板依赖
+  local function makeToggle(parent, label, getter, setter)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    btn:SetSize(120, 22)
+    local function refresh()
+      btn:SetText(label .. (getter() and "：开" or "：关"))
+    end
+    btn.refresh = refresh
+    btn:SetScript("OnClick", function()
+      setter(not getter())
+      refresh()
+    end)
+    refresh()
+    return btn
+  end
+
+  onlyUsableCheck = makeToggle(bottom, "仅可用箱子",
+    function() return MF:Setting("onlyUsable") end,
+    function(v) MF:SetSetting("onlyUsable", v) end)
+  onlyUsableCheck:SetPoint("LEFT", budgetBox, "RIGHT", 16, 0)
   onlyUsableCheck:SetScript("OnClick", function(self)
-    MF:SetSetting("onlyUsable", self:GetChecked() and true or false)
+    MF:SetSetting("onlyUsable", not MF:Setting("onlyUsable"))
+    self.refresh()
     UI:Refresh()
   end)
-  local onlyLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  onlyLabel:SetPoint("LEFT", onlyUsableCheck, "RIGHT", 2, 0)
-  onlyLabel:SetText("仅显示可用")
 
-  dryRunCheck = CreateFrame("CheckButton", nil, bottom, "UICheckBoxTemplate")
-  dryRunCheck:SetSize(20, 20)
-  dryRunCheck:SetPoint("LEFT", onlyLabel, "RIGHT", 16, 0)
-  dryRunCheck:SetChecked(MF:Setting("dryRun"))
-  dryRunCheck:SetScript("OnClick", function(self)
-    MF:SetSetting("dryRun", self:GetChecked() and true or false)
-  end)
-  local dryLabel = bottom:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  dryLabel:SetPoint("LEFT", dryRunCheck, "RIGHT", 2, 0)
-  dryLabel:SetText("演练模式")
+  dryRunCheck = makeToggle(bottom, "演练模式",
+    function() return MF:Setting("dryRun") end,
+    function(v) MF:SetSetting("dryRun", v) end)
+  dryRunCheck:SetPoint("LEFT", onlyUsableCheck, "RIGHT", 8, 0)
 
   listButton = CreateFrame("Button", nil, bottom, "UIPanelButtonTemplate")
   listButton:SetSize(150, 24)
