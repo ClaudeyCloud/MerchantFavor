@@ -2,3 +2,4 @@ tools/shangren_source.html
 tools/__pycache__/
 *.bak
 *.log
+docs/crop_*.png

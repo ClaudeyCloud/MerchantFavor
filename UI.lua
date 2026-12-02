@@ -9,7 +9,7 @@ MF.UI = UI
 local ROW_HEIGHT = 24
 local MAX_ROWS = 40
 local FRAME_WIDTH = 900
-local FRAME_HEIGHT = 640
+local FRAME_HEIGHT = 668
 local LIST_WIDTH = 448
 
 local frame
@@ -216,7 +216,7 @@ function UI:RenderRows()
           row.favor:SetTextColor(0.9, 0.9, 0.4)
           row.total:SetText(MF.Util.Money(data.total, true))
           row.gpf:SetText(MF.Util.Money(data.gpf, true))
-          row.qty:SetText(data.crateQty > 0 and tostring(data.crateQty) or "-")
+          row.qty:SetText(data.crateQty > 0 and tostring(data.crateQty) or "?")
           if rank == 1 then
             row.gpf:SetTextColor(1, 0.85, 0.2)
           elseif rank == 2 then
@@ -285,7 +285,7 @@ function UI:RenderDetail()
     if o.valid then
       local star = (o.index == row.bestIndex) and "|cff33ff99*|r " or "  "
       lines[#lines + 1] = ("%s%d×%s %s → %s"):format(
-        star, o.qty, o.matName, MF.Util.Money(o.matUnit, true), MF.Util.Money(o.cost, true))
+        star, o.qty, o.matName, MF.Util.Money(o.matUnit, true), MF.Util.Money(o.matCost, true))
     else
       lines[#lines + 1] = ("  %d×%s |cffff5555缺价格|r"):format(o.qty, o.matName)
     end
@@ -295,7 +295,12 @@ function UI:RenderDetail()
     lines[#lines + 1] = ("|cff99ff99每点青睐 ≈ %s|r"):format(MF.Util.Money(row.gpf, true))
   end
   lines[#lines + 1] = " "
-  lines[#lines + 1] = "|cff888888校准青睐值：/mf favor " .. row.crateID .. " <点数>|r"
+  if row.favorEstimated then
+    lines[#lines + 1] = "|cff888888该档青睐值为社区估算。交箱后可用：|r"
+    lines[#lines + 1] = "|cff888888/mf favor " .. row.crateID .. " <实际获得点数>|r 校准"
+  else
+    lines[#lines + 1] = "|cff888888校准青睐值：/mf favor " .. row.crateID .. " <实际获得点数>|r"
+  end
   detailText:SetText(table.concat(lines, "\n"))
 end
 
@@ -310,7 +315,16 @@ function UI:RenderPlan()
     for _, e in ipairs(plan.entries) do
       lines[#lines + 1] = ("%s ×%d（%d 青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
     end
-    lines[#lines + 1] = "材料：" .. (#plan.materials) .. " 种"
+    local items = {}
+    for matID, m in pairs(plan.materials or {}) do
+      items[#items + 1] = MF.Util.ItemName(matID) .. "×" .. m.qty
+    end
+    table.sort(items)
+    if #items > 0 then
+      lines[#lines + 1] = ("购买清单（%d 项）：%s"):format(#items, table.concat(items, "   "))
+    else
+      lines[#lines + 1] = "购买清单：无"
+    end
   end
   planText:SetText(table.concat(lines, "\n"))
 end
@@ -445,8 +459,8 @@ function UI:Create()
   progressBar:Hide()
 
   local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scroll:SetSize(LIST_WIDTH, 360)
-  scroll:SetPoint("TOPLEFT", 16, -100)
+  scroll:SetSize(LIST_WIDTH, 356)
+  scroll:SetPoint("TOPLEFT", 16, -128)
   frame.scroll = scroll
 
   local content = CreateFrame("Frame", nil, scroll)
@@ -458,17 +472,28 @@ function UI:Create()
     rows[i] = makeRow(content, i)
   end
 
-  -- 表头（可点击排序）
+  -- 表头栏：固定高度、与行使用完全相同的列 x/宽度，保证对齐
+  local headerBar = CreateFrame("Frame", nil, frame)
+  headerBar:SetSize(LIST_WIDTH, 22)
+  headerBar:SetPoint("TOPLEFT", 16, -100)
+  local hbBg = headerBar:CreateTexture(nil, "BACKGROUND")
+  hbBg:SetAllPoints()
+  hbBg:SetColorTexture(0.09, 0.09, 0.11, 1)
+  local hbLine = headerBar:CreateTexture(nil, "ARTWORK")
+  hbLine:SetColorTexture(0.5, 0.42, 0.25, 0.9)
+  hbLine:SetPoint("BOTTOMLEFT", 0, 0)
+  hbLine:SetSize(LIST_WIDTH, 1)
+
   headers = {}
   for _, col in ipairs(SORT_COLUMNS) do
-    local btn = CreateFrame("Button", nil, frame)
-    btn:SetSize(col.w + 6, 18)
-    btn:SetPoint("BOTTOMLEFT", scroll, "TOPLEFT", col.x - 3, 6)
+    local btn = CreateFrame("Button", nil, headerBar)
+    btn:SetSize(col.w, 22)
+    btn:SetPoint("LEFT", col.x, 0)
     btn.col = col
     btn.text = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     btn.text:SetAllPoints()
     btn.text:SetJustifyH(col.align)
-    btn.text:SetTextColor(0.7, 0.7, 0.7)
+    btn.text:SetTextColor(0.75, 0.75, 0.75)
     if col.sortable then
       btn:SetScript("OnClick", function()
         if UI.sortKey == col.key then
@@ -479,19 +504,32 @@ function UI:Create()
         end
         UI:RenderRows()
       end)
-      btn:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 0.9, 0.4) end)
-      btn:SetScript("OnLeave", function(self) self.text:SetTextColor(0.7, 0.7, 0.7) end)
+      btn:SetScript("OnEnter", function(self)
+        self.text:SetTextColor(1, 0.9, 0.4)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(col.label)
+        if col.key == "gpf" then
+          GameTooltip:AddLine("每点商人青睐的金币成本，越低越划算。", 1, 1, 1, true)
+          GameTooltip:AddLine("带 ? 的青睐值是估算值，可用 /mf favor 校准。", 0.8, 0.8, 0.8, true)
+        elseif col.key == "total" then
+          GameTooltip:AddLine("1 个箱子 + 最便宜材料组合的总成本。", 1, 1, 1, true)
+        elseif col.key == "qty" then
+          GameTooltip:AddLine("拍卖行在售的箱子数量；? = 暂无实时扫描数据。", 1, 1, 1, true)
+        elseif col.key == "favor" then
+          GameTooltip:AddLine("上交该箱子可获得的商人青睐；? = 估算值。", 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+      end)
+      btn:SetScript("OnLeave", function(self)
+        self.text:SetTextColor(0.75, 0.75, 0.75)
+        GameTooltip:Hide()
+      end)
     end
     headers[#headers + 1] = btn
   end
 
-  local divider = frame:CreateTexture(nil, "ARTWORK")
-  divider:SetColorTexture(0.5, 0.42, 0.25, 0.8)
-  divider:SetSize(LIST_WIDTH, 1)
-  divider:SetPoint("BOTTOMLEFT", scroll, "TOPLEFT", 0, 2)
-
   local detailPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 360)
+  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 384)
   detailPanel:SetPoint("TOPRIGHT", -24, -100)
   detailPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
