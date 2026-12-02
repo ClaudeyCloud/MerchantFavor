@@ -47,10 +47,9 @@ function MF:ApplyEUISkin(S)
       if b then
         if has(S, "Button") then S.Button(b) end
         if has(S, "StateButtonLabel") then S.StateButtonLabel(b) end
-        if has(S, "Font") and b.GetFontString then
-          local fs = b:GetFontString()
-          if fs then S.Font(fs) end
-        end
+        -- 注意：不要对按钮标签调用 S.Font。EUI 官方策略就是「按钮标签保持
+        -- Blizzard 字体，只改颜色」；换成 EUI 字体后中文/长标签会变宽，
+        -- 在按钮宽度内换行（hover 时更明显）。
       end
     end
 
