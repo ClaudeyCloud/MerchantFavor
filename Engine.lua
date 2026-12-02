@@ -19,24 +19,32 @@ function Engine:GetOptionCost(option)
 end
 
 function Engine:Recompute()
+  local playerLevel = UnitLevel("player") or 1
   local rows = {}
+  self.usableCount, self.totalCount = 0, 0
+
   for crateID, crate in pairs(MF.Data.crates) do
-    if MF:IsCrateUsable(crate) then
-      local favor = MF:GetFavor(crate)
+    self.totalCount = self.totalCount + 1
+    local usable = playerLevel >= (crate.req or 0)
+    local favor = MF:GetFavor(crate)
+    local row = {
+      crateID = crateID,
+      crate = crate,
+      favor = favor,
+      favorEstimated = crate.estimated,
+      usable = usable,
+      req = crate.req or 0,
+      options = {},
+      valid = false,
+      reason = nil,
+    }
+
+    if usable then
+      self.usableCount = self.usableCount + 1
       local crateUnit = MF.Prices:Get(crateID)
       local crateQty = MF.Prices:GetQty(crateID)
-
-      local row = {
-        crateID = crateID,
-        crate = crate,
-        favor = favor,
-        favorEstimated = crate.estimated,
-        crateUnit = crateUnit,
-        crateQty = crateQty,
-        options = {},
-        valid = false,
-        reason = nil,
-      }
+      row.crateUnit = crateUnit
+      row.crateQty = crateQty
 
       local bestTotal, bestIndex
       for oi, option in ipairs(crate.options) do
@@ -72,11 +80,15 @@ function Engine:Recompute()
         row.total = row.best.total
         row.gpf = row.best.gpf
       end
-      rows[#rows + 1] = row
+    else
+      row.reason = ("需要等级 %d"):format(row.req)
     end
+
+    rows[#rows + 1] = row
   end
 
   table.sort(rows, function(a, b)
+    if a.usable ~= b.usable then return a.usable end
     if a.valid ~= b.valid then return a.valid end
     if a.valid and b.valid then return a.gpf < b.gpf end
     return a.crateID < b.crateID
@@ -85,8 +97,9 @@ function Engine:Recompute()
   self.rows = rows
   self.validRows = {}
   for _, r in ipairs(rows) do
-    if r.valid then self.validRows[#self.validRows + 1] = r end
+    if r.valid and r.usable then self.validRows[#self.validRows + 1] = r end
   end
+  self.playerLevel = playerLevel
   self.computedAt = time()
   return rows
 end
@@ -98,7 +111,8 @@ end
 function Engine:PrintTop(n)
   self:Recompute()
   n = n or 15
-  MF:Print(("|cffffff00每点青睐成本排行（前 %d）|r"):format(n))
+  MF:Print(("|cffffff00每点青睐成本排行（Lv%d 可用 %d 箱，前 %d）|r"):format(
+    self.playerLevel or 0, self.usableCount or 0, n))
   local shown = 0
   for _, r in ipairs(self.validRows) do
     if shown >= n then break end

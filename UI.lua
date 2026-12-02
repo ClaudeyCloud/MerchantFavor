@@ -83,7 +83,11 @@ end
 function UI:RenderRows()
   local engine = MF.Engine
   if not engine then return end
-  local list = engine.rows or {}
+  local showLocked = not MF:Setting("onlyUsable")
+  local list = {}
+  for _, r in ipairs(engine.rows or {}) do
+    if r.usable or showLocked then list[#list + 1] = r end
+  end
   for i = 1, MAX_ROWS do
     local row = rows[i]
     if row then
@@ -91,7 +95,15 @@ function UI:RenderRows()
       if data then
         row.crateID = data.crateID
         row.name:SetText(trimCrateName(data.crate.name))
-        if data.valid then
+        if not data.usable then
+          row.name:SetTextColor(0.45, 0.45, 0.45)
+          row.favor:SetText(tostring(data.favor) .. (data.favorEstimated and "?" or ""))
+          row.favor:SetTextColor(0.45, 0.45, 0.45)
+          row.total:SetText("|cff888888需要等级 " .. data.req .. "|r")
+          row.total:SetTextColor(1, 1, 1)
+          row.gpf:SetText("")
+          row.qty:SetText("|cff888888锁|r")
+        elseif data.valid then
           row.name:SetTextColor(1, 1, 1)
           row.favor:SetText(tostring(data.favor) .. (data.favorEstimated and "?" or ""))
           row.total:SetText(MF.Util.Money(data.total, true))
@@ -142,6 +154,13 @@ function UI:RenderDetail()
     row.crate.req,
     row.crate.quality == 1 and "白色" or "绿色",
     row.favor, row.favorEstimated and "（估算）" or "")
+  if not row.usable then
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = ("|cffff5555当前角色 %d 级，无法使用此箱子（需要 %d 级）。|r"):format(
+      UnitLevel("player") or 0, row.req)
+    detailText:SetText(table.concat(lines, "\n"))
+    return
+  end
   lines[#lines + 1] = "箱子单价：" .. (row.crateUnit and MF.Util.Money(row.crateUnit, true) or "|cffff5555无价格|r")
     .. "   可购：" .. (row.crateQty > 0 and row.crateQty or "?")
   lines[#lines + 1] = " "
@@ -181,8 +200,8 @@ function UI:RenderPlan()
   if not plan or not plan.entries or #plan.entries == 0 then
     lines[#lines + 1] = "|cffffaa00" .. (plan and plan.reason or "无法生成方案") .. "|r"
   else
-    lines[#lines + 1] = ("目标 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
-      plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost, true))
+    lines[#lines + 1] = ("Lv%d 可用：目标 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
+      UnitLevel("player") or 0, plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost, true))
     for _, e in ipairs(plan.entries) do
       lines[#lines + 1] = ("%s ×%d（%s青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
     end
@@ -194,6 +213,14 @@ end
 function UI:RefreshStatus()
   local parts = {}
   local src = MF:Setting("priceSource")
+  local engine = MF.Engine
+  local level = (engine and engine.playerLevel) or UnitLevel("player") or 0
+  local usableCount = engine and engine.usableCount or 0
+  local totalCount = engine and engine.totalCount or 0
+  local hidden = totalCount - usableCount
+  parts[#parts + 1] = ("|cff33ff99角色 Lv%d|r 可用 %d/%d 箱%s"):format(
+    level, usableCount, totalCount,
+    (hidden > 0 and not MF:Setting("onlyUsable")) and ("（含 %d 个锁）"):format(hidden) or "")
   parts[#parts + 1] = ("价格来源：%s"):format(src == "auctionator" and "Auctionator" or "实时扫描")
   local age = MF.Prices:LastScanAge()
   if age then

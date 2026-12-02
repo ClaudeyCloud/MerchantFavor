@@ -115,6 +115,21 @@ def main():
           assert(MF.Engine.validRows[1].crateID == 248703, "order changed unexpectedly")
           assert(MF.Engine.validRows[2].favor == 10, "override not applied")
 
+          -- 等级过滤：28 级时可用 22 箱（10/20 级档），35 级档锁定
+          function UnitLevel() return 28 end
+          local rows28 = MF.Engine:Recompute()
+          assert(MF.Engine.usableCount == 22, "usable at 28 should be 22, got " .. tostring(MF.Engine.usableCount))
+          local locked = nil
+          for _, r in ipairs(rows28) do
+            if not r.usable then locked = r end
+          end
+          assert(locked and locked.req == 35, "locked crate should require 35")
+          assert(#MF.Engine.validRows == 2, "valid rows should only be usable crates")
+          local plan28 = MF.Engine:BuildPlan({ targetFavor = 30 })
+          assert(plan28.totalFavor == 30, "level 28 plan should work")
+          assert(plan28.entries[1].crate.req <= 28, "plan must not use locked crates")
+          function UnitLevel() return 60 end
+
           -- materials aggregation with mixed plan
           MF:SetFavorOverride(248682, nil)
           MF:SetFavorOverride(248683, nil)
