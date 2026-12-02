@@ -27,7 +27,8 @@ local DEFAULTS = {
   scanOnlyUsable = true,     -- 智能扫描时只查当前等级可用的箱子
   scanFull = false,          -- 是否全量扫描（30 箱子 + 96 材料）
   scanTimeout = 5.0,         -- 单批结果等待超时（秒）
-  scanDepth = 100,           -- 价格深度：按买够第 N 件时的边际单价估价（防最低价钓鱼）；0 = 用最低价
+  scanDepthMaterials = 100,  -- 材料取价深度（件）：买够第 N 件时的边际单价；0=最低价
+  scanDepthCrates = 10,      -- 板条箱取价深度（件）：默认 10（箱子常被低挂 1 件钓鱼）
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子
   useBagStock = false,       -- 预留：扣除背包里已有的材料
@@ -56,6 +57,13 @@ function MF:InitDB()
     if db.settings[k] == nil then
       db.settings[k] = v
     end
+  end
+  -- 兼容旧版单一 scanDepth
+  if db.settings.scanDepth ~= nil then
+    if db.settings.scanDepthMaterials == nil then
+      db.settings.scanDepthMaterials = db.settings.scanDepth
+    end
+    db.settings.scanDepth = nil
   end
   db.prices = db.prices or {}
   db.priceMeta = db.priceMeta or {}

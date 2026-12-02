@@ -19,7 +19,7 @@ local function help()
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
     { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
     { "/mf ttl <秒>", "调整价格缓存有效期（默认 300）" },
-    { "/mf depth <件>", "取价深度（默认 100，0=用最低价）" },
+    { "/mf depth <材料件> [箱子件]", "取价深度（默认材料100/箱子10，0=最低价）" },
     { "/mf skin", "查看 EUI 皮肤接入状态" },
     { "/mf refresh", "手动重算（通常自动，一般无需使用）" },
     { "/mf reset", "清空价格缓存" },
@@ -133,13 +133,17 @@ local function dispatch(msg)
       MF:Print("用法: /mf ttl 300")
     end
   elseif cmd == "depth" then
-    local v = tonumber(rest)
-    if v and v >= 0 then
-      MF:SetSetting("scanDepth", math.floor(v))
-      MF:Print("取价深度已设为 " .. math.floor(v) .. " 件（0 = 用最低价）")
+    local a, b = rest:match("^(%d+)%s*(%d*)$")
+    if a then
+      MF:SetSetting("scanDepthMaterials", math.floor(tonumber(a)))
+      if b and b ~= "" then
+        MF:SetSetting("scanDepthCrates", math.floor(tonumber(b)))
+      end
+      MF:Print(("取价深度：材料 %d 件 / 板条箱 %d 件（0 = 用最低价）"):format(
+        tonumber(MF:Setting("scanDepthMaterials")), tonumber(MF:Setting("scanDepthCrates"))))
       if MF.UI and MF.UI.RefreshAdvanced then MF.UI:RefreshAdvanced() end
     else
-      MF:Print("用法: /mf depth 100")
+      MF:Print("用法: /mf depth 100 10   （材料件数 [箱子件数]）")
     end
   elseif cmd == "reset" then
     MF.db.prices = {}

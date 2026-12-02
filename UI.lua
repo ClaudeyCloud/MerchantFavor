@@ -432,8 +432,11 @@ function UI:RefreshAdvanced()
   if adv.tolBox and not adv.tolBox:HasFocus() then
     adv.tolBox:SetText(tostring(tonumber(MF:Setting("priceTolerancePercent")) or 5))
   end
-  if adv.depthBox and not adv.depthBox:HasFocus() then
-    adv.depthBox:SetText(tostring(tonumber(MF:Setting("scanDepth")) or 100))
+  if adv.matDepthBox and not adv.matDepthBox:HasFocus() then
+    adv.matDepthBox:SetText(tostring(tonumber(MF:Setting("scanDepthMaterials")) or 100))
+  end
+  if adv.crateDepthBox and not adv.crateDepthBox:HasFocus() then
+    adv.crateDepthBox:SetText(tostring(tonumber(MF:Setting("scanDepthCrates")) or 10))
   end
   local strategy
   if MF:Setting("scanFull") then
@@ -972,7 +975,7 @@ function UI:Create()
 
   adv.clearCacheBtn = CreateFrame("Button", nil, advPanel, "UIPanelButtonTemplate")
   adv.clearCacheBtn:SetSize(150, 24)
-  adv.clearCacheBtn:SetPoint("TOPLEFT", 12, -196)
+  adv.clearCacheBtn:SetPoint("TOPLEFT", 12, -238)
   adv.clearCacheBtn:SetText("清空价格缓存")
 
   adv.diagButton = CreateFrame("Button", nil, advPanel, "UIPanelButtonTemplate")
@@ -1008,54 +1011,70 @@ function UI:Create()
   end)
   adv.tolBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
-  local depthLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  depthLabel:SetPoint("TOPLEFT", 300, -162)
-  depthLabel:SetText("取价深度（件）：")
-  adv.depthBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
-  adv.depthBox:SetSize(60, 20)
-  adv.depthBox:SetPoint("LEFT", depthLabel, "RIGHT", 4, 0)
-  adv.depthBox:SetAutoFocus(false)
-  adv.depthBox:SetNumeric(true)
-  adv.depthBox:SetScript("OnEnterPressed", function(self)
+  -- 取价深度：材料与箱子分开（单独一行 + 文字说明）
+  local depthMatLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  depthMatLabel:SetPoint("TOPLEFT", 12, -180)
+  depthMatLabel:SetText("材料取价深度（件）：")
+  adv.matDepthBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
+  adv.matDepthBox:SetSize(60, 20)
+  adv.matDepthBox:SetPoint("LEFT", depthMatLabel, "RIGHT", 4, 0)
+  adv.matDepthBox:SetAutoFocus(false)
+  adv.matDepthBox:SetNumeric(true)
+  adv.matDepthBox:SetScript("OnEnterPressed", function(self)
     local v = tonumber(self:GetText())
-    if v and v >= 0 then MF:SetSetting("scanDepth", math.floor(v)) end
+    if v and v >= 0 then MF:SetSetting("scanDepthMaterials", math.floor(v)) end
     self:ClearFocus()
     UI:RefreshAdvanced()
   end)
-  adv.depthBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  adv.depthBox:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine("取价深度（件）")
-    GameTooltip:AddLine("扫描时把挂单按单价排序，取「买够第 N 件时的边际单价」作为估价，", 1, 1, 1, true)
-    GameTooltip:AddLine("避免 1 件 99 铜的钓鱼挂单把整条材料价格拉低。", 1, 1, 1, true)
-    GameTooltip:AddLine("0 = 恢复旧行为（直接取最低价）。默认 100。", 0.8, 0.8, 0.8, true)
-    GameTooltip:Show()
+  adv.matDepthBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  local depthCrateLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  depthCrateLabel:SetPoint("TOPLEFT", 300, -180)
+  depthCrateLabel:SetText("板条箱取价深度（件）：")
+  adv.crateDepthBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
+  adv.crateDepthBox:SetSize(60, 20)
+  adv.crateDepthBox:SetPoint("LEFT", depthCrateLabel, "RIGHT", 4, 0)
+  adv.crateDepthBox:SetAutoFocus(false)
+  adv.crateDepthBox:SetNumeric(true)
+  adv.crateDepthBox:SetScript("OnEnterPressed", function(self)
+    local v = tonumber(self:GetText())
+    if v and v >= 0 then MF:SetSetting("scanDepthCrates", math.floor(v)) end
+    self:ClearFocus()
+    UI:RefreshAdvanced()
   end)
-  adv.depthBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  adv.crateDepthBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  adv.depthHint = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  adv.depthHint:SetPoint("TOPLEFT", 12, -204)
+  adv.depthHint:SetWidth(880)
+  adv.depthHint:SetJustifyH("LEFT")
+  adv.depthHint:SetTextColor(0.55, 0.55, 0.55)
+  adv.depthHint:SetText("取价深度 = 挂单按单价排序后，取「买够第 N 件时所在档位的单价」估价；"
+    .. "1 件 99 铜的钓鱼单不会拉低整条价格，真有大量低价抛售则会累计计入。"
+    .. "0 = 用最低价；不足 N 件时取可见最贵价（保守）。")
 
   adv.strategyLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  adv.strategyLabel:SetPoint("TOPLEFT", 12, -234)
+  adv.strategyLabel:SetPoint("TOPLEFT", 12, -272)
   adv.strategyLabel:SetJustifyH("LEFT")
   adv.strategyLabel:SetWidth(880)
 
   adv.cacheLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  adv.cacheLabel:SetPoint("TOPLEFT", 12, -256)
+  adv.cacheLabel:SetPoint("TOPLEFT", 12, -292)
   adv.cacheLabel:SetJustifyH("LEFT")
   adv.cacheLabel:SetWidth(880)
 
   adv.euiLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  adv.euiLabel:SetPoint("TOPLEFT", 12, -278)
+  adv.euiLabel:SetPoint("TOPLEFT", 12, -312)
   adv.euiLabel:SetJustifyH("LEFT")
   adv.euiLabel:SetWidth(880)
 
   local hint = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  hint:SetPoint("TOPLEFT", 12, -302)
+  hint:SetPoint("TOPLEFT", 12, -332)
   hint:SetJustifyH("LEFT")
   hint:SetWidth(880)
   hint:SetTextColor(0.55, 0.55, 0.55)
   hint:SetText("说明：智能扫描 = 先扫箱子，再只扫\"在售箱子\"实际用得到的材料；全量扫描 = 所有箱子 + 所有材料。"
-    .. "两者都受服务器限频（约 100 次搜索/分钟）保护，间隔过小会被自动退避。\n"
-    .. "取价深度：按「买到第 N 件时的边际单价」估价，避免 1 件钓鱼挂单污染最低价；0 = 用最低价。")
+    .. "两者都受服务器限频（约 100 次搜索/分钟）保护，间隔过小会被自动退避。")
 
   -- 暴露控件
   frame.title = title

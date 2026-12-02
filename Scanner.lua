@@ -44,16 +44,23 @@ local function normalizeID(itemRef)
   return nil
 end
 
--- 按单价升序排序后，返回「买够 scanDepth 件时的边际单价」、最低价、总数量
-local function depthPrice(entries)
+-- 某物品的取价深度：箱子与材料分开配置
+local function depthForItem(id)
+  if MF.Data and MF.Data.crates[id] then
+    return tonumber(MF:Setting("scanDepthCrates")) or 10
+  end
+  return tonumber(MF:Setting("scanDepthMaterials")) or 100
+end
+
+-- 按单价升序排序后，返回「买够 depth 件时的边际单价」、最低价、总数量
+local function depthPrice(entries, depth)
   local totalQty = 0
   for _, e in ipairs(entries) do totalQty = totalQty + e.qty end
   if #entries == 0 then return nil, nil, 0 end
   table.sort(entries, function(a, b) return a.unit < b.unit end)
   local minUnit = entries[1].unit
-  local depth = tonumber(MF:Setting("scanDepth")) or 0
   local price = minUnit
-  if depth > 0 then
+  if depth and depth > 0 then
     local acc = 0
     for _, e in ipairs(entries) do
       acc = acc + e.qty
@@ -64,7 +71,7 @@ local function depthPrice(entries)
   return price, minUnit, totalQty
 end
 
-local function readCommodity(id)
+local function readCommodity(id, depth)
   if not C_AuctionHouse or not C_AuctionHouse.GetNumCommoditySearchResults then return nil end
   local ok, n = pcall(C_AuctionHouse.GetNumCommoditySearchResults, id)
   if not ok or not n or n == 0 then return nil end
@@ -75,10 +82,10 @@ local function readCommodity(id)
       entries[#entries + 1] = { unit = r.unitPrice, qty = r.quantity }
     end
   end
-  return depthPrice(entries)
+  return depthPrice(entries, depth)
 end
 
-local function readItem(id)
+local function readItem(id, depth)
   if not C_AuctionHouse or not C_AuctionHouse.MakeItemKey
       or not C_AuctionHouse.GetNumItemSearchResults then
     return nil
@@ -95,16 +102,17 @@ local function readItem(id)
     end
   end
   if #entries == 0 then return nil end
-  return depthPrice(entries)
+  return depthPrice(entries, depth)
 end
 
 local function resolve(id)
-  local unit, minUnit, qty = readCommodity(id)
+  local depth = depthForItem(id)
+  local unit, minUnit, qty = readCommodity(id, depth)
   if not unit then
-    unit, minUnit, qty = readItem(id)
+    unit, minUnit, qty = readItem(id, depth)
   end
   if unit then
-    MF.Prices:SetFromResults(id, unit, qty, minUnit)
+    MF.Prices:SetFromResults(id, unit, qty, minUnit, depth)
     return true
   end
   return false

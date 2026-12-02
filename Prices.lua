@@ -34,12 +34,12 @@ function Prices:RegisterAuctionatorHook()
   self._hooked = ok
 end
 
-function Prices:Set(itemID, unit, qty, src, minUnit)
+function Prices:Set(itemID, unit, qty, src, minUnit, depth)
   if not itemID or not unit or unit <= 0 then return end
   local entry = {
     unit = math.floor(unit + 0.5),
     minUnit = minUnit and math.floor(minUnit + 0.5) or nil,
-    depth = tonumber(MF:Setting("scanDepth")) or 0,
+    depth = tonumber(depth) or 0,
     qty = qty or 0,
     ts = time(),
     src = src or "scan",
@@ -50,8 +50,8 @@ function Prices:Set(itemID, unit, qty, src, minUnit)
   return entry
 end
 
-function Prices:SetFromResults(itemID, unit, qty, minUnit)
-  return self:Set(itemID, unit, qty, "scan", minUnit)
+function Prices:SetFromResults(itemID, unit, qty, minUnit, depth)
+  return self:Set(itemID, unit, qty, "scan", minUnit, depth)
 end
 
 -- Auctionator 价格（单位：铜币/个）
