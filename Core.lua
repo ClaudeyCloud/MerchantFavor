@@ -83,9 +83,10 @@ end
 
 function MF:SetFavorOverride(crateID, value)
   if not self.db then return end
-  if value then
+  if value and value > 0 then
     self.db.favorOverride[crateID] = value
   else
+    -- 传 0 或 nil 表示清除校准，恢复默认估算值
     self.db.favorOverride[crateID] = nil
   end
 end

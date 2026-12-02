@@ -111,6 +111,9 @@ local function makeRow(parent, index)
       GameTooltip:AddLine(("合计：%s，每点青睐 %s"):format(
         MF.Util.Money(data.total), MF.Util.Money(data.gpf, true)), 0.6, 1, 0.6)
       GameTooltip:AddLine(("可购箱子：%d"):format(data.crateQty or 0), 0.8, 0.8, 0.8)
+      if data.crateSrc ~= "scan" then
+        GameTooltip:AddLine("\n|cffffaa00箱子价格来自 Auctionator 价格库（参考，未必是当前最低一口价）。|r", 1, 1, 1, true)
+      end
     elseif not data.usable then
       GameTooltip:AddLine("|cffff5555当前等级不足|r", 1, 1, 1)
     else
@@ -214,10 +217,13 @@ function UI:RenderRows()
           row.name:SetTextColor(1, 1, 1)
           row.favor:SetText(tostring(data.favor) .. (data.favorEstimated and "?" or ""))
           row.favor:SetTextColor(0.9, 0.9, 0.4)
-          row.total:SetText(MF.Util.Money(data.total, true))
-          row.gpf:SetText(MF.Util.Money(data.gpf, true))
+          local approx = (data.crateSrc ~= "scan") and "~" or ""
+          row.total:SetText(approx .. MF.Util.Money(data.total, true))
+          row.gpf:SetText(approx .. MF.Util.Money(data.gpf, true))
           row.qty:SetText(data.crateQty > 0 and tostring(data.crateQty) or "?")
-          if rank == 1 then
+          if data.crateSrc ~= "scan" then
+            row.gpf:SetTextColor(0.55, 0.55, 0.55)
+          elseif rank == 1 then
             row.gpf:SetTextColor(1, 0.85, 0.2)
           elseif rank == 2 then
             row.gpf:SetTextColor(0.85, 0.85, 0.9)
@@ -310,6 +316,9 @@ function UI:RenderPlan()
   if not plan or not plan.entries or #plan.entries == 0 then
     lines[#lines + 1] = "|cffffaa00" .. (plan and plan.reason or "无法生成方案") .. "|r"
   else
+    if plan.usingReference then
+      lines[#lines + 1] = "|cffffaa00无实时扫描数据，方案使用 Auctionator 参考价，建议先 /mf scan|r"
+    end
     lines[#lines + 1] = ("Lv%d 可用：目标 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
       UnitLevel("player") or 0, plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost))
     for _, e in ipairs(plan.entries) do

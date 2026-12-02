@@ -27,6 +27,7 @@ function Engine:Recompute()
     self.totalCount = self.totalCount + 1
     local usable = playerLevel >= (crate.req or 0)
     local favor = MF:GetFavor(crate)
+    if not favor or favor <= 0 then favor = crate.favor end
     local row = {
       crateID = crateID,
       crate = crate,
@@ -41,10 +42,11 @@ function Engine:Recompute()
 
     if usable then
       self.usableCount = self.usableCount + 1
-      local crateUnit = MF.Prices:Get(crateID)
+      local crateUnit, crateMeta = MF.Prices:Get(crateID)
       local crateQty = MF.Prices:GetQty(crateID)
       row.crateUnit = crateUnit
       row.crateQty = crateQty
+      row.crateSrc = crateMeta and crateMeta.src or nil
 
       local bestTotal, bestIndex
       for oi, option in ipairs(crate.options) do
@@ -159,7 +161,17 @@ function Engine:BuildPlan(opts)
     return plan
   end
 
+  -- 优先只用实时扫描价格的箱子；没有扫描数据时才退化为 Auctionator 参考价
+  local candidates = {}
   for _, r in ipairs(self.validRows) do
+    if r.crateSrc == "scan" then candidates[#candidates + 1] = r end
+  end
+  if #candidates == 0 then
+    candidates = self.validRows
+    plan.usingReference = true
+  end
+
+  for _, r in ipairs(candidates) do
     if plan.totalFavor >= target or plan.crateCount >= maxCrates then break end
     local avail = r.crateQty
     if not avail or avail <= 0 then
