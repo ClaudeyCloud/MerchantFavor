@@ -22,8 +22,7 @@ local DEFAULTS = {
   -- 价格来源优先级: "scan" = 本插件实时扫描, "auctionator" = Auctionator 价格库
   priceSource = "scan",
   -- 扫描
-  scanBatchSize = 25,        -- 每次 C_AuctionHouse 查询的物品数；出问题可设为 1
-  scanDelay = 0.6,           -- 两次查询间隔（秒）
+  scanDelay = 0.6,           -- 两次查询间隔（秒），服务端限 100 次/分钟
   scanTimeout = 5.0,         -- 单批结果等待超时（秒）
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子

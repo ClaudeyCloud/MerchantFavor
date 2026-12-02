@@ -1,5 +1,6 @@
--- Scanner.lua: 通过 C_AuctionHouse 批量查询目标物品的实时最低一口价与可购数量。
--- 由 OnUpdate 驱动，受服务端限流（AUCTION_HOUSE_THROTTLED_*）约束。
+-- Scanner.lua: 通过 C_AuctionHouse 查询目标物品的实时最低一口价与可购数量。
+-- 注意：C_AuctionHouse.SendSearchQuery 每次只接受一个 itemKey，
+-- 且服务端限制 100 次/分钟，因此按顺序逐件查询（每次约 0.6 秒）。
 
 local addonName, MF = ...
 
@@ -12,21 +13,18 @@ frame:Hide()
 local S = {
   running = false,
   queue = {},
-  batch = nil,
-  expected = nil,
-  resolved = nil,
-  resolvedCount = 0,
-  sent = false,
+  currentID = nil,
   sentAt = 0,
   doneCount = 0,
   totalCount = 0,
   onDone = nil,
-  singleMode = false,
-  retryCount = {},
+  retry = {},
+  lastSentAt = 0,
   lastPrint = 0,
 }
 
 local MAX_RETRY = 2
+local SORTS = { { sortOrder = 0, reverseSort = false } }
 
 local function normalizeID(itemRef)
   if type(itemRef) == "number" then return itemRef end
@@ -34,17 +32,10 @@ local function normalizeID(itemRef)
   return nil
 end
 
-local function makeSorts()
-  if Auctionator and Auctionator.Constants and Auctionator.Constants.CommodityResultsSorts then
-    return Auctionator.Constants.CommodityResultsSorts
-  end
-  return { sortOrder = 0, reverseSort = false }
-end
-
 local function readCommodity(id)
   if not C_AuctionHouse or not C_AuctionHouse.GetNumCommoditySearchResults then return nil end
   local ok, n = pcall(C_AuctionHouse.GetNumCommoditySearchResults, id)
-  if not ok or not n then return nil end
+  if not ok or not n or n == 0 then return nil end
   local totalQty, minUnit = 0, nil
   for i = 1, n do
     local rok, r = pcall(C_AuctionHouse.GetCommoditySearchResultInfo, id, i)
@@ -60,13 +51,14 @@ local function readCommodity(id)
 end
 
 local function readItem(id)
-  if not C_AuctionHouse or not C_AuctionHouse.MakeItemKey or not C_AuctionHouse.GetNumItemSearchResults then
+  if not C_AuctionHouse or not C_AuctionHouse.MakeItemKey
+      or not C_AuctionHouse.GetNumItemSearchResults then
     return nil
   end
   local ok, key = pcall(C_AuctionHouse.MakeItemKey, id)
   if not ok or not key then return nil end
   local ok2, n = pcall(C_AuctionHouse.GetNumItemSearchResults, key)
-  if not ok2 or not n then return nil end
+  if not ok2 or not n or n == 0 then return nil end
   local totalQty, minUnit = 0, nil
   for i = 1, n do
     local rok, r = pcall(C_AuctionHouse.GetItemSearchResultInfo, key, i)
@@ -98,66 +90,59 @@ local function progress()
     MF.UI:SetScanProgress(S.doneCount, S.totalCount, pct)
   end
   local now = GetTime()
-  if now - S.lastPrint > 5 or S.doneCount == S.totalCount then
+  if now - S.lastPrint > 6 or S.doneCount == S.totalCount then
     S.lastPrint = now
     MF:Print(("扫描中 %d/%d (%d%%)"):format(S.doneCount, S.totalCount, math.floor(pct)))
   end
 end
 
-local function finishBatch()
-  local batch = S.batch
-  if not batch then return end
-  local missing = {}
-  for _, id in ipairs(batch) do
-    if not S.resolved[id] then
-      if resolve(id) then
-        S.resolved[id] = true
-      else
-        missing[#missing + 1] = id
-      end
+local function completeCurrent()
+  local id = S.currentID
+  if not id then return end
+  if resolve(id) then
+    S.doneCount = S.doneCount + 1
+    progress()
+  else
+    local tries = (S.retry[id] or 0) + 1
+    S.retry[id] = tries
+    if tries <= MAX_RETRY then
+      table.insert(S.queue, id)
     end
   end
-  for _, id in ipairs(batch) do
-    if S.resolved[id] then
-      S.doneCount = S.doneCount + 1
-      S.resolved[id] = nil
-    end
-  end
-  S.batch = nil
-  S.expected = nil
-  S.sent = false
+  S.currentID = nil
+end
 
-  -- 整批无结果 -> 猜测是批量查询不受支持，改用逐件查询重试
-  if #missing > 0 and #missing == #batch and #batch > 1 and not S.singleMode then
-    S.singleMode = true
-    MF:Print("|cffffaa00批量查询无结果，切换为逐件扫描模式。|r")
-    for i = #missing, 1, -1 do
-      table.insert(S.queue, 1, { missing[i] })
-    end
-  elseif #missing > 0 then
-    local requeue = {}
-    for _, id in ipairs(missing) do
-      local tries = (S.retryCount[id] or 0) + 1
-      S.retryCount[id] = tries
-      if tries <= MAX_RETRY then
-        requeue[#requeue + 1] = id
-      end
-    end
-    for i = #requeue, 1, -1 do
-      table.insert(S.queue, 1, { requeue[i] })
-    end
+local function sendNext()
+  if #S.queue == 0 then return false end
+  local id = table.remove(S.queue, 1)
+  local ok, key = pcall(C_AuctionHouse.MakeItemKey, id)
+  if not ok or not key then
+    MF:Debug("MakeItemKey 失败: " .. tostring(id))
+    S.doneCount = S.doneCount + 1
+    return true
   end
-  progress()
+  local sent = pcall(C_AuctionHouse.SendSearchQuery, key, SORTS, false)
+  if not sent then
+    -- 某些版本 sorts 需要单个 table
+    sent = pcall(C_AuctionHouse.SendSearchQuery, key, SORTS[1], false)
+  end
+  if not sent then
+    MF:Print("|cffff5555发送拍卖行查询失败。|r")
+    Scanner:Finish("|cffff5555扫描中止。|r")
+    return false
+  end
+  S.currentID = id
+  S.sentAt = GetTime()
+  S.lastSentAt = GetTime()
+  return true
 end
 
 local function pump()
   if not S.running then return end
 
-  if S.batch then
-    -- 等待结果或超时
-    local timeout = MF:Setting("scanTimeout") or 5
-    if GetTime() - S.sentAt > timeout then
-      finishBatch()
+  if S.currentID then
+    if GetTime() - S.sentAt > (MF:Setting("scanTimeout") or 5) then
+      completeCurrent()
     end
     return
   end
@@ -167,77 +152,36 @@ local function pump()
     return
   end
 
-  -- 限流检查
   if C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady then
     local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
-    if ok and not ready then
-      return
-    end
+    if ok and not ready then return end
   end
   local delay = MF:Setting("scanDelay") or 0.6
-  if S.lastSentAt and GetTime() - S.lastSentAt < delay then
+  if S.lastSentAt ~= 0 and GetTime() - S.lastSentAt < delay then
     return
   end
 
-  local batch = table.remove(S.queue, 1)
-  S.batch = batch
-  S.expected = {}
-  S.resolved = {}
-  S.resolvedCount = 0
-  for _, id in ipairs(batch) do S.expected[id] = true end
-
-  local keys = {}
-  for i, id in ipairs(batch) do
-    local ok, key = pcall(C_AuctionHouse.MakeItemKey, id)
-    keys[i] = ok and key or id
-  end
-
-  local sent = pcall(C_AuctionHouse.SendSearchQuery, keys, makeSorts(), false)
-  if not sent then
-    -- 再试一次单表格式（某些版本要求单个 itemKey）
-    sent = pcall(C_AuctionHouse.SendSearchQuery, keys[1], makeSorts(), false)
-  end
-  S.lastSentAt = GetTime()
-  if not sent then
-    MF:Print("|cffff5555发送拍卖行查询失败。|r")
-    Scanner:Finish()
-    return
-  end
-  S.sent = true
-  S.sentAt = GetTime()
+  sendNext()
 end
 
 frame:SetScript("OnEvent", function(self, event, itemRef)
-  if not S.running then return end
+  if not S.running or not S.currentID then return end
   if event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then return end
   local id = normalizeID(itemRef)
-  if not id or not S.expected or not S.expected[id] then return end
-  if S.resolved[id] then return end
-  if resolve(id) then
-    S.resolved[id] = true
-    S.resolvedCount = S.resolvedCount + 1
-    if S.resolvedCount >= #S.batch then
-      finishBatch()
-    end
-  end
+  if id ~= S.currentID then return end
+  completeCurrent()
 end)
 
-frame:SetScript("OnUpdate", function()
-  pump()
-end)
-
+frame:SetScript("OnUpdate", pump)
 frame:RegisterEvent("ITEM_SEARCH_RESULTS_UPDATED")
 frame:RegisterEvent("COMMODITY_SEARCH_RESULTS_UPDATED")
 frame:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
 
 function Scanner:IsAuctionHouseOpen()
   if not C_AuctionHouse then return false end
-  if AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown() then
-    return true
-  end
-  if C_AuctionHouse.IsAuctionHouseOpen then
-    local ok, open = pcall(C_AuctionHouse.IsAuctionHouseOpen)
-    if ok then return open end
+  if AuctionHouseFrame and AuctionHouseFrame.IsShown then
+    local ok, shown = pcall(AuctionHouseFrame.IsShown, AuctionHouseFrame)
+    if ok then return shown end
   end
   return false
 end
@@ -264,32 +208,18 @@ function Scanner:Start(ids, onDone)
 
   S.running = true
   S.queue = {}
-  S.batch = nil
-  S.expected = nil
-  S.resolved = nil
+  for _, id in ipairs(ids) do S.queue[#S.queue + 1] = id end
+  S.currentID = nil
   S.doneCount = 0
   S.totalCount = #ids
-  S.retryCount = {}
-  S.singleMode = false
+  S.retry = {}
   S.onDone = onDone
   S.lastPrint = 0
-  S.lastSentAt = nil
-
-  local size = tonumber(MF:Setting("scanBatchSize")) or 25
-  if size < 1 then size = 1 end
-  local i = 1
-  while i <= #ids do
-    local batch = {}
-    for j = i, math.min(i + size - 1, #ids) do
-      batch[#batch + 1] = ids[j]
-    end
-    S.queue[#S.queue + 1] = batch
-    i = i + size
-  end
+  S.lastSentAt = 0
 
   MF.Prices:ScanBegin()
   frame:Show()
-  MF:Print(("开始扫描拍卖行：%d 件物品，每批 %d 件。"):format(#ids, size))
+  MF:Print(("开始扫描拍卖行：%d 件物品（约 %d 秒）。"):format(#ids, math.ceil(#ids * 0.7)))
   return true
 end
 
@@ -301,9 +231,7 @@ function Scanner:Finish(stopReason)
   if not S.running then return end
   S.running = false
   S.queue = {}
-  S.batch = nil
-  S.expected = nil
-  S.resolved = nil
+  S.currentID = nil
   frame:Hide()
   MF.Prices:ScanEnd()
   if MF.UI and MF.UI.SetScanProgress then
@@ -314,7 +242,8 @@ function Scanner:Finish(stopReason)
   else
     local scanned = 0
     for _ in pairs(MF.Prices.cache) do scanned = scanned + 1 end
-    MF:Print(("扫描完成，共缓存 %d 种物品价格。"):format(scanned))
+    MF:Print(("扫描完成：%d/%d 件有报价，价格缓存共 %d 种物品。"):format(
+      S.doneCount, S.totalCount, scanned))
   end
   if S.onDone then
     local cb = S.onDone

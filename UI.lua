@@ -44,27 +44,27 @@ local function makeRow(parent, index)
 
   row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   row.name:SetPoint("LEFT", 4, 0)
-  row.name:SetWidth(190)
+  row.name:SetWidth(176)
   row.name:SetJustifyH("LEFT")
 
   row.favor = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.favor:SetPoint("LEFT", 200, 0)
-  row.favor:SetWidth(40)
+  row.favor:SetPoint("LEFT", 186, 0)
+  row.favor:SetWidth(36)
   row.favor:SetJustifyH("RIGHT")
 
   row.total = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.total:SetPoint("LEFT", 246, 0)
-  row.total:SetWidth(70)
+  row.total:SetPoint("LEFT", 226, 0)
+  row.total:SetWidth(64)
   row.total:SetJustifyH("RIGHT")
 
   row.gpf = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.gpf:SetPoint("LEFT", 320, 0)
-  row.gpf:SetWidth(70)
+  row.gpf:SetPoint("LEFT", 294, 0)
+  row.gpf:SetWidth(64)
   row.gpf:SetJustifyH("RIGHT")
 
   row.qty = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.qty:SetPoint("LEFT", 394, 0)
-  row.qty:SetWidth(40)
+  row.qty:SetPoint("LEFT", 362, 0)
+  row.qty:SetWidth(44)
   row.qty:SetJustifyH("RIGHT")
 
   row:SetScript("OnClick", function(self)
@@ -305,11 +305,11 @@ function UI:Create()
   header:SetSize(FRAME_WIDTH - 440, 18)
   header:SetPoint("BOTTOMLEFT", scroll, "TOPLEFT", 0, 4)
   local cols = {
-    { "箱子", 4, 190, "LEFT" },
-    { "青睐", 200, 40, "RIGHT" },
-    { "总成本", 246, 70, "RIGHT" },
-    { "金币/青睐", 320, 70, "RIGHT" },
-    { "库存", 394, 40, "RIGHT" },
+    { "箱子", 4, 176, "LEFT" },
+    { "青睐", 186, 36, "RIGHT" },
+    { "总成本", 226, 64, "RIGHT" },
+    { "金币/青睐", 294, 64, "RIGHT" },
+    { "库存", 362, 44, "RIGHT" },
   }
   for _, c in ipairs(cols) do
     local fs = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

@@ -114,7 +114,11 @@ local function searchCurrent()
   P.results = nil
   P.resultsType = nil
   P.totalQty = 0
-  pcall(C_AuctionHouse.SendSearchQuery, key, { sortOrder = 0, reverseSort = false }, false)
+  local sorts = { { sortOrder = 0, reverseSort = false } }
+  local sent = pcall(C_AuctionHouse.SendSearchQuery, key, sorts, false)
+  if not sent then
+    pcall(C_AuctionHouse.SendSearchQuery, key, sorts[1], false)
+  end
   P.sentAt = GetTime()
 end
 
