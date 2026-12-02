@@ -406,6 +406,21 @@ function UI:SetScanProgress(done, total, pct, phase)
   end
 end
 
+function UI:ScanSelectedCrate()
+  local row = self:GetSelectedRow()
+  if not row then
+    MF:Print("|cffffaa00请先在上方列表里点选一个箱子。|r")
+    return
+  end
+  local ids = { row.crateID }
+  for _, opt in ipairs(row.crate.options or {}) do
+    ids[#ids + 1] = opt[2]
+  end
+  if MF.Scanner then
+    MF.Scanner:Start({ ids = ids })
+  end
+end
+
 function UI:Refresh()
   if not frame then return end
   MF.Engine:Recompute()
@@ -749,9 +764,23 @@ function UI:Create()
 
   detailText = detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   detailText:SetPoint("TOPLEFT", 10, -10)
-  detailText:SetPoint("BOTTOMRIGHT", -10, 10)
+  detailText:SetPoint("BOTTOMRIGHT", -10, 42)
   detailText:SetJustifyH("LEFT")
   detailText:SetJustifyV("TOP")
+
+  local scanCrateButton = CreateFrame("Button", nil, detailPanel, "UIPanelButtonTemplate")
+  scanCrateButton:SetSize(190, 24)
+  scanCrateButton:SetPoint("BOTTOMLEFT", 10, 10)
+  scanCrateButton:SetText("扫描此箱子相关价格")
+  scanCrateButton:SetScript("OnClick", function() UI:ScanSelectedCrate() end)
+  scanCrateButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("只扫描当前选中箱子 + 它所有可选材料的价格")
+    GameTooltip:AddLine("不碰其他箱子/材料，查询次数很少；会强制刷新这些物品的缓存。", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  scanCrateButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  frame.scanCrateButton = scanCrateButton
 
   -- 底部控制区（排行页）
   local bottom = CreateFrame("Frame", nil, frame)

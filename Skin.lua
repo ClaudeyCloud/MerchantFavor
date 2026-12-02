@@ -41,7 +41,7 @@ function MF:ApplyEUISkin(S)
 
     -- 3) 按钮
     for _, b in ipairs({
-      f.scanButton, f.diagButton, f.buyButton, f.listButton,
+      f.scanButton, f.diagButton, f.buyButton, f.listButton, f.scanCrateButton,
       f.onlyUsableToggle,
     }) do
       if b then

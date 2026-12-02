@@ -55,12 +55,14 @@ local function createFrame()
   f.title:SetPoint("TOPLEFT", PAD, -PAD)
   f.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 
-  -- 全屏遮罩：挡住拍卖行等底层点击，父框隐藏时一起消失
-  overlay = CreateFrame("Frame", nil, f)
+  -- 全屏遮罩：必须是独立 frame（不能是 f 的子 frame——子 frame 永远绘制在父 frame 之上，
+  -- 会盖住对话框内容并吞掉按钮点击，表现为“全屏压黑 + 空白小窗”）
+  overlay = CreateFrame("Frame", nil, UIParent)
   overlay:SetAllPoints(UIParent)
   overlay:SetFrameStrata("FULLSCREEN_DIALOG")
-  overlay:SetFrameLevel(1)
+  overlay:SetFrameLevel(10)
   overlay:EnableMouse(true)
+  overlay:Hide()
   local bg = overlay:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
   bg:SetColorTexture(0, 0, 0, 0.45)
@@ -69,6 +71,7 @@ local function createFrame()
   overlay:SetScript("OnMouseDown", function() end)
 
   f:SetScript("OnHide", function()
+    if overlay then overlay:Hide() end
     local opts = current
     current = nil
     if opts and not answered and opts.onCancel then
@@ -174,7 +177,13 @@ function Confirm:Ask(opts)
   current = opts
   answered = false
   f.title:SetText(opts.title or "确认")
-  layout(opts)
+  local ok, err = pcall(layout, opts)
+  if not ok then
+    MF:Print("|cffff5555确认框布局出错：" .. tostring(err) .. "|r")
+    overlay:Hide()
+    return false
+  end
+  if overlay then overlay:Show() end
   f:Show()
   if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN then
     pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPEN)
@@ -185,6 +194,7 @@ end
 function Confirm:Close()
   if not frame then return end
   answered = true
+  if overlay then overlay:Hide() end
   frame:Hide()
 end
 

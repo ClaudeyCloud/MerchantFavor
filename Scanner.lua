@@ -315,6 +315,17 @@ function Scanner:Start(opts)
   S.lastSentAt = 0
   S.onDone = opts.onDone
 
+  -- 指定物品集合（例如“只扫当前选中箱子 + 它的所有可选材料”）
+  if opts.ids and #opts.ids > 0 then
+    S.custom = true
+    local ids = {}
+    for _, id in ipairs(opts.ids) do ids[#ids + 1] = id end
+    MF:Print(("开始扫描指定对象：%d 件物品（仅与当前箱子相关）。"):format(#ids))
+    startPhase(1, ids)
+    return true
+  end
+  S.custom = false
+
   local onlyUsable = MF:Setting("scanOnlyUsable") ~= false
   local crateQueue = {}
   for id, crate in pairs(MF.Data.crates) do
@@ -341,6 +352,10 @@ end
 -- 每阶段结束调用
 function Scanner:Advance()
   if not S.running then return end
+  if S.custom then
+    Scanner:Finish()
+    return
+  end
 
   if S.phase == 1 and S.mode == "smart" then
     local queue, cratesWithStock = buildMaterialQueue()
