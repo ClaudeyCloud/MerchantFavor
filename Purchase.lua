@@ -575,6 +575,10 @@ function Purchase:Start(plan)
     priceLine = ("共 %d 项、%d 件（部分物品没有扫描价，无法估算总额）。"):format(#items, units)
   end
 
+  if not MF.Confirm then
+    MF:Print("|cffff5555确认框模块未加载（Confirm.lua），请完全退出游戏重启后再试。|r")
+    return false
+  end
   MF.Confirm:Ask{
     title = "一键购买确认",
     lines = {

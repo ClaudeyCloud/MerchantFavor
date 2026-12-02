@@ -119,6 +119,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "PLAYER_LOGIN" then
     MF:Print(string.format(MF.L.loaded, MF.VERSION))
     if MF.Prices then MF.Prices:Init() end
+    if MF.Confirm and MF.Confirm.Init then MF.Confirm:Init() end
     if MF.Engine then MF.Engine:Recompute() end
   end
 end)

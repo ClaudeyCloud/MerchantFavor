@@ -168,6 +168,14 @@ local function layout(opts)
 end
 
 -- ===== 对外接口 =====
+-- 提前建好窗口：避免“第一次创建/第一次显示”与后续状态不一致
+function Confirm:Init()
+  if not frame then
+    createFrame()
+  end
+  return frame
+end
+
 function Confirm:Ask(opts)
   local f = frame or createFrame()
   if f:IsShown() then

@@ -277,6 +277,7 @@ function UI:RenderRows()
 end
 
 function UI:RenderDetail()
+  if not detailText then return end
   local row = self:GetSelectedRow()
   if not row then
     detailText:SetText("|cff888888点击左侧列表查看箱子详情。|r")
@@ -331,6 +332,7 @@ function UI:RenderDetail()
 end
 
 function UI:RenderPlan()
+  if not planText or not targetBox then return end
   local plan = MF.Engine:BuildPlan({ targetFavor = tonumber(targetBox:GetText()) or MF:Setting("targetFavor") })
   local lines = {}
   if not plan or not plan.entries or #plan.entries == 0 then
