@@ -27,6 +27,7 @@ local DEFAULTS = {
   scanOnlyUsable = true,     -- 智能扫描时只查当前等级可用的箱子
   scanFull = false,          -- 是否全量扫描（30 箱子 + 96 材料）
   scanTimeout = 5.0,         -- 单批结果等待超时（秒）
+  scanDepth = 100,           -- 价格深度：按买够第 N 件时的边际单价估价（防最低价钓鱼）；0 = 用最低价
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子
   useBagStock = false,       -- 预留：扣除背包里已有的材料

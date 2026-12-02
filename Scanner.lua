@@ -44,22 +44,38 @@ local function normalizeID(itemRef)
   return nil
 end
 
+-- 按单价升序排序后，返回「买够 scanDepth 件时的边际单价」、最低价、总数量
+local function depthPrice(entries)
+  local totalQty = 0
+  for _, e in ipairs(entries) do totalQty = totalQty + e.qty end
+  if #entries == 0 then return nil, nil, 0 end
+  table.sort(entries, function(a, b) return a.unit < b.unit end)
+  local minUnit = entries[1].unit
+  local depth = tonumber(MF:Setting("scanDepth")) or 0
+  local price = minUnit
+  if depth > 0 then
+    local acc = 0
+    for _, e in ipairs(entries) do
+      acc = acc + e.qty
+      price = e.unit
+      if acc >= depth then break end
+    end
+  end
+  return price, minUnit, totalQty
+end
+
 local function readCommodity(id)
   if not C_AuctionHouse or not C_AuctionHouse.GetNumCommoditySearchResults then return nil end
   local ok, n = pcall(C_AuctionHouse.GetNumCommoditySearchResults, id)
   if not ok or not n or n == 0 then return nil end
-  local totalQty, minUnit = 0, nil
+  local entries = {}
   for i = 1, n do
     local rok, r = pcall(C_AuctionHouse.GetCommoditySearchResultInfo, id, i)
-    if rok and type(r) == "table" and r.unitPrice then
-      totalQty = totalQty + (r.quantity or 0)
-      if not minUnit or r.unitPrice < minUnit then
-        minUnit = r.unitPrice
-      end
+    if rok and type(r) == "table" and r.unitPrice and (r.quantity or 0) > 0 then
+      entries[#entries + 1] = { unit = r.unitPrice, qty = r.quantity }
     end
   end
-  if not minUnit then return nil end
-  return minUnit, totalQty
+  return depthPrice(entries)
 end
 
 local function readItem(id)
@@ -71,26 +87,24 @@ local function readItem(id)
   if not ok or not key then return nil end
   local ok2, n = pcall(C_AuctionHouse.GetNumItemSearchResults, key)
   if not ok2 or not n or n == 0 then return nil end
-  local totalQty, minUnit = 0, nil
+  local entries = {}
   for i = 1, n do
     local rok, r = pcall(C_AuctionHouse.GetItemSearchResultInfo, key, i)
     if rok and type(r) == "table" and (r.buyoutAmount or 0) > 0 and (r.quantity or 0) > 0 then
-      local unit = r.buyoutAmount / r.quantity
-      totalQty = totalQty + r.quantity
-      if not minUnit or unit < minUnit then minUnit = unit end
+      entries[#entries + 1] = { unit = r.buyoutAmount / r.quantity, qty = r.quantity }
     end
   end
-  if not minUnit then return nil end
-  return minUnit, totalQty
+  if #entries == 0 then return nil end
+  return depthPrice(entries)
 end
 
 local function resolve(id)
-  local unit, qty = readCommodity(id)
+  local unit, minUnit, qty = readCommodity(id)
   if not unit then
-    unit, qty = readItem(id)
+    unit, minUnit, qty = readItem(id)
   end
   if unit then
-    MF.Prices:SetFromResults(id, unit, qty)
+    MF.Prices:SetFromResults(id, unit, qty, minUnit)
     return true
   end
   return false

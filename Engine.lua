@@ -47,6 +47,8 @@ function Engine:Recompute()
       row.crateUnit = crateUnit
       row.crateQty = crateQty
       row.crateSrc = crateMeta and crateMeta.src or nil
+      row.crateMin = crateMeta and crateMeta.minUnit or nil
+      row.crateDepth = crateMeta and crateMeta.depth or nil
 
       local bestTotal, bestIndex
       for oi, option in ipairs(crate.options) do
