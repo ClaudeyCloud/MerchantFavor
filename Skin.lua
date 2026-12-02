@@ -42,7 +42,7 @@ function MF:ApplyEUISkin(S)
     -- 3) 按钮
     for _, b in ipairs({
       f.scanButton, f.recalcButton, f.diagButton, f.buyButton, f.listButton,
-      f.onlyUsableToggle, f.dryRunToggle,
+      f.onlyUsableToggle,
     }) do
       if b then
         if has(S, "Button") then S.Button(b) end
@@ -88,8 +88,8 @@ function MF:ApplyEUISkin(S)
       if has(S, "Panel") then S.Panel(f.advPanel) end
     end
     if f.tabs then
+      -- 页签是自绘的高亮样式，不要交给 S.Button（会淡掉自绘底色/下划线）
       for _, b in pairs(f.tabs) do
-        if has(S, "Button") then S.Button(b) end
         if has(S, "Font") and b.text then S.Font(b.text) end
       end
     end
@@ -106,7 +106,7 @@ function MF:ApplyEUISkin(S)
           if has(S, "Font") and btn.GetFontString then S.Font(btn:GetFontString()) end
         end
       end
-      for _, eb in ipairs({ f.adv.delayBox, f.adv.ttlBox }) do
+      for _, eb in ipairs({ f.adv.delayBox, f.adv.ttlBox, f.adv.tolBox }) do
         if eb and has(S, "EditBox") then S.EditBox(eb, { padInput = true }) end
       end
     end

@@ -11,6 +11,7 @@ local MAX_ROWS = 40
 local FRAME_WIDTH = 940
 local FRAME_HEIGHT = 700
 local LIST_WIDTH = 460
+local CONTENT_WIDTH = 448  -- 右侧留 12px 给细滚动条
 
 local frame
 local rows = {}
@@ -18,7 +19,7 @@ local headers = {}
 local statusText, statusLeft, statusRight
 local scanButton, recalcButton, diagButton, listButton, buyButton
 local targetBox, budgetBox
-local onlyUsableBtn, dryRunBtn
+local onlyUsableBtn
 local progressBar
 local detailText, planText
 local selectedCrateID
@@ -46,7 +47,7 @@ end
 -- ===== 主列表行 =====
 local function makeRow(parent, index)
   local row = CreateFrame("Button", nil, parent)
-  row:SetSize(LIST_WIDTH, ROW_HEIGHT)
+  row:SetSize(CONTENT_WIDTH, ROW_HEIGHT)
   row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
 
   row.bg = row:CreateTexture(nil, "BACKGROUND")
@@ -423,6 +424,9 @@ function UI:RefreshAdvanced()
   if adv.ttlBox and not adv.ttlBox:HasFocus() then
     adv.ttlBox:SetText(tostring(MF:Setting("scanCacheTTL") or 300))
   end
+  if adv.tolBox and not adv.tolBox:HasFocus() then
+    adv.tolBox:SetText(tostring(tonumber(MF:Setting("priceTolerancePercent")) or 5))
+  end
   local strategy
   if MF:Setting("scanFull") then
     strategy = "当前策略：|cffffcc66全量扫描|r —— 30 个箱子（含未解锁）+ 96 种材料"
@@ -457,8 +461,15 @@ function UI:SetTab(tab)
   end
   for key, btn in pairs(frame.tabs or {}) do
     local active = (key == tab)
-    btn.text:SetTextColor(active and 1 or 0.6, active and 0.85 or 0.6, active and 0.3 or 0.6)
-    btn.line:SetShown(active)
+    if active then
+      btn.text:SetTextColor(1, 0.85, 0.3)
+      btn.line:Show()
+      btn.bg:SetColorTexture(1, 0.82, 0.3, 0.08)
+    else
+      btn.text:SetTextColor(0.6, 0.6, 0.6)
+      btn.line:Hide()
+      btn.bg:SetColorTexture(1, 1, 1, 0)
+    end
   end
   if main then
     self:Refresh()
@@ -508,10 +519,36 @@ function UI:Create()
   statusText:SetPoint("TOPRIGHT", -20, -58)
   statusText:SetJustifyH("LEFT")
 
-  scanButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  scanButton:SetSize(110, 24)
+  -- 主操作按钮：自绘扁平样式（主按钮绿色强调 + 28px 高），与页签/开关区分开
+  local function makeActionButton(parent, label, width, primary)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, 28)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    local function paint(hover)
+      if primary then
+        b.bg:SetColorTexture(hover and 0.24 or 0.14, hover and 0.62 or 0.42, hover and 0.38 or 0.26, 1)
+      else
+        b.bg:SetColorTexture(hover and 0.18 or 0.11, hover and 0.18 or 0.11, hover and 0.20 or 0.12, 1)
+      end
+    end
+    paint(false)
+    b.line = b:CreateTexture(nil, "ARTWORK")
+    b.line:SetColorTexture(primary and 0.45 or 0.28, primary and 0.95 or 0.28, primary and 0.60 or 0.30, 1)
+    b.line:SetHeight(2)
+    b.line:SetPoint("BOTTOMLEFT", 0, 0)
+    b.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.text:SetPoint("CENTER")
+    b.text:SetText(label)
+    b.text:SetTextColor(1, 1, 1)
+    b:SetScript("OnEnter", function() paint(true) end)
+    b:SetScript("OnLeave", function() paint(false) end)
+    return b
+  end
+
+  scanButton = makeActionButton(frame, "扫描拍卖行", 150, true)
   scanButton:SetPoint("TOPLEFT", 20, -78)
-  scanButton:SetText("扫描拍卖行")
   scanButton:RegisterForClicks("AnyUp")
   scanButton:SetScript("OnClick", function(self, button)
     if not MF.Scanner then return end
@@ -525,28 +562,18 @@ function UI:Create()
     GameTooltip:AddLine("扫描拍卖行")
     GameTooltip:AddLine("左键：按高级页设置的模式扫描", 1, 1, 1, true)
     GameTooltip:AddLine("右键：本次强制全量扫描", 1, 1, 1, true)
-    GameTooltip:AddLine("Shift：忽略 5 分钟缓存强制刷新", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Shift：忽略缓存强制刷新", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   scanButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  recalcButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  recalcButton:SetSize(80, 24)
+  recalcButton = makeActionButton(frame, "重新计算", 110, false)
   recalcButton:SetPoint("LEFT", scanButton, "RIGHT", 8, 0)
-  recalcButton:SetText("重新计算")
   recalcButton:SetScript("OnClick", function() UI:Refresh() end)
-
-  diagButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  diagButton:SetSize(70, 24)
-  diagButton:SetPoint("LEFT", recalcButton, "RIGHT", 8, 0)
-  diagButton:SetText("诊断")
-  diagButton:SetScript("OnClick", function()
-    if MF.Diagnostics then MF.Diagnostics.Run() end
-  end)
 
   progressBar = CreateFrame("StatusBar", nil, frame)
   progressBar:SetSize(240, 16)
-  progressBar:SetPoint("LEFT", diagButton, "RIGHT", 12, 0)
+  progressBar:SetPoint("LEFT", recalcButton, "RIGHT", 12, 0)
   progressBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
   progressBar:SetStatusBarColor(0.2, 0.8, 0.4)
   local pbBg = progressBar:CreateTexture(nil, "BACKGROUND")
@@ -556,40 +583,90 @@ function UI:Create()
   progressBar.text:SetPoint("CENTER")
   progressBar:Hide()
 
-  -- 页签
+  -- 页签栏：带底色与分隔线，当前页高亮 + 金色下划线，视觉上属于下方内容区
   local tabBar = CreateFrame("Frame", nil, frame)
-  tabBar:SetSize(240, 24)
-  tabBar:SetPoint("TOPLEFT", 20, -108)
-  local function makeTab(parent, x, label, tab)
+  tabBar:SetSize(LIST_WIDTH, 30)
+  tabBar:SetPoint("TOPLEFT", 16, -112)
+  local tbBg = tabBar:CreateTexture(nil, "BACKGROUND")
+  tbBg:SetAllPoints()
+  tbBg:SetColorTexture(0.06, 0.06, 0.07, 1)
+  local tbLine = tabBar:CreateTexture(nil, "ARTWORK")
+  tbLine:SetColorTexture(0.45, 0.38, 0.22, 1)
+  tbLine:SetHeight(1)
+  tbLine:SetPoint("BOTTOMLEFT", 0, 0)
+  tbLine:SetPoint("BOTTOMRIGHT", 0, 0)
+
+  local function makeTab(parent, x, width, label, tab)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(88, 24)
+    b:SetSize(width, 30)
     b:SetPoint("LEFT", x, 0)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(1, 1, 1, 0)
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    b.text:SetAllPoints()
+    b.text:SetPoint("CENTER")
     b.text:SetText(label)
     b.line = b:CreateTexture(nil, "OVERLAY")
     b.line:SetHeight(2)
-    b.line:SetPoint("BOTTOMLEFT", 0, 0)
-    b.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    b.line:SetPoint("BOTTOMLEFT", 6, 0)
+    b.line:SetPoint("BOTTOMRIGHT", -6, 0)
     b.line:SetColorTexture(0.9, 0.75, 0.2, 1)
     b.line:Hide()
     b:SetScript("OnClick", function() UI:SetTab(tab) end)
+    b:SetScript("OnEnter", function()
+      if UI.activeTab ~= tab then b.text:SetTextColor(1, 1, 1) end
+      b.bg:SetColorTexture(1, 1, 1, 0.04)
+    end)
+    b:SetScript("OnLeave", function()
+      if UI.activeTab ~= tab then b.text:SetTextColor(0.6, 0.6, 0.6) end
+      if UI.activeTab ~= tab then b.bg:SetColorTexture(1, 1, 1, 0) end
+    end)
     return b
   end
   frame.tabs = {
-    main = makeTab(tabBar, 0, "排行", "main"),
-    adv = makeTab(tabBar, 96, "高级", "adv"),
+    main = makeTab(tabBar, 0, 108, "采购", "main"),
+    adv = makeTab(tabBar, 112, 108, "高级", "adv"),
   }
 
-  local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scroll:SetSize(LIST_WIDTH, 320)
-  scroll:SetPoint("TOPLEFT", 16, -164)
+  local scroll = CreateFrame("ScrollFrame", "MerchantFavorScroll", frame, "UIPanelScrollFrameTemplate")
+  scroll:SetSize(LIST_WIDTH, 308)
+  scroll:SetPoint("TOPLEFT", 16, -172)
   frame.scroll = scroll
 
   local content = CreateFrame("Frame", nil, scroll)
-  content:SetSize(LIST_WIDTH, 1)
+  content:SetSize(CONTENT_WIDTH, 1)
   scroll:SetScrollChild(content)
   frame.scrollChild = content
+
+  -- 细滚动条：隐藏默认箭头/轨道，只留 5px 滑块；列表内容宽度已留出 12px
+  local sb = scroll.ScrollBar or _G["MerchantFavorScrollScrollBar"]
+  if sb then
+    sb:ClearAllPoints()
+    sb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 6, -2)
+    sb:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 6, 2)
+    sb:SetWidth(6)
+    for _, key in ipairs({ "Back", "Forward", "UpButton", "DownButton" }) do
+      local b = sb[key]
+      if b and b.SetAlpha then b:SetAlpha(0) end
+    end
+    local track = sb.Track
+    local thumb = (track and track.Thumb) or (sb.GetThumb and sb:GetThumb())
+    if thumb then
+      for _, r in ipairs({ thumb:GetRegions() }) do
+        if r and r.SetAlpha then r:SetAlpha(0) end
+      end
+      local fill = thumb:CreateTexture(nil, "ARTWORK")
+      fill:SetPoint("TOP", thumb, "TOP", 0, 0)
+      fill:SetPoint("BOTTOM", thumb, "BOTTOM", 0, 0)
+      fill:SetWidth(5)
+      fill:SetColorTexture(0.55, 0.55, 0.62, 0.85)
+    end
+    if track then
+      for _, r in ipairs({ track:GetRegions() }) do
+        if r and r.SetAlpha then r:SetAlpha(0) end
+      end
+    end
+  end
 
   for i = 1, MAX_ROWS do
     rows[i] = makeRow(content, i)
@@ -597,15 +674,15 @@ function UI:Create()
 
   -- 表头栏
   local headerBar = CreateFrame("Frame", nil, frame)
-  headerBar:SetSize(LIST_WIDTH, 22)
-  headerBar:SetPoint("TOPLEFT", 16, -138)
+  headerBar:SetSize(CONTENT_WIDTH, 22)
+  headerBar:SetPoint("TOPLEFT", 16, -146)
   local hbBg = headerBar:CreateTexture(nil, "BACKGROUND")
   hbBg:SetAllPoints()
   hbBg:SetColorTexture(0.09, 0.09, 0.11, 1)
   local hbLine = headerBar:CreateTexture(nil, "ARTWORK")
   hbLine:SetColorTexture(0.5, 0.42, 0.25, 0.9)
   hbLine:SetPoint("BOTTOMLEFT", 0, 0)
-  hbLine:SetSize(LIST_WIDTH, 1)
+  hbLine:SetSize(CONTENT_WIDTH, 1)
 
   headers = {}
   for _, col in ipairs(SORT_COLUMNS) do
@@ -652,8 +729,8 @@ function UI:Create()
   end
 
   local detailPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 346)
-  detailPanel:SetPoint("TOPRIGHT", -24, -138)
+  detailPanel:SetSize(FRAME_WIDTH - 16 - LIST_WIDTH - 32, 334)
+  detailPanel:SetPoint("TOPRIGHT", -24, -146)
   detailPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -742,11 +819,6 @@ function UI:Create()
     UI:Refresh()
   end)
 
-  dryRunBtn = makeToggle(bottom, "演练", "开启时只计算总价、不实际下单",
-    function() return MF:Setting("dryRun") end,
-    function(v) MF:SetSetting("dryRun", v) end)
-  dryRunBtn:SetPoint("LEFT", onlyUsableBtn, "RIGHT", 8, 0)
-
   listButton = CreateFrame("Button", nil, bottom, "UIPanelButtonTemplate")
   listButton:SetSize(170, 24)
   listButton:SetPoint("TOPRIGHT", -4, 0)
@@ -758,6 +830,15 @@ function UI:Create()
   buyButton:SetPoint("RIGHT", listButton, "LEFT", -8, 0)
   buyButton:SetText("一键购买")
   buyButton:SetScript("OnClick", function() MF.Purchase:Start() end)
+  buyButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("一键购买")
+    GameTooltip:AddLine("真实下单，点击后先弹金额确认框。", 1, 1, 1, true)
+    GameTooltip:AddLine(("扫描后单项涨价 ≤ %.0f%% 自动继续；超出会暂停并二次确认。"):format(
+      tonumber(MF:Setting("priceTolerancePercent")) or 5), 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  buyButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   planText = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   planText:SetPoint("TOPLEFT", 4, -32)
@@ -767,8 +848,8 @@ function UI:Create()
 
   -- ===== 高级页 =====
   advPanel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-  advPanel:SetSize(FRAME_WIDTH - 32, 346)
-  advPanel:SetPoint("TOPLEFT", 16, -138)
+  advPanel:SetSize(FRAME_WIDTH - 32, 334)
+  advPanel:SetPoint("TOPLEFT", 16, -146)
   advPanel:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -890,6 +971,14 @@ function UI:Create()
   adv.clearCacheBtn:SetSize(150, 24)
   adv.clearCacheBtn:SetPoint("TOPLEFT", 12, -186)
   adv.clearCacheBtn:SetText("清空价格缓存")
+
+  adv.diagButton = CreateFrame("Button", nil, advPanel, "UIPanelButtonTemplate")
+  adv.diagButton:SetSize(150, 24)
+  adv.diagButton:SetPoint("LEFT", adv.clearCacheBtn, "RIGHT", 8, 0)
+  adv.diagButton:SetText("输出环境诊断")
+  adv.diagButton:SetScript("OnClick", function()
+    if MF.Diagnostics then MF.Diagnostics.Run() end
+  end)
   adv.clearCacheBtn:SetScript("OnClick", function()
     MF.db.prices = {}
     MF.Prices.cache = {}
@@ -899,6 +988,22 @@ function UI:Create()
     UI:RefreshStatus()
     MF:Print("价格缓存已清空。")
   end)
+
+  local tolLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  tolLabel:SetPoint("TOPLEFT", 200, -188)
+  tolLabel:SetText("涨价容忍（%）：")
+  adv.tolBox = CreateFrame("EditBox", nil, advPanel, "InputBoxTemplate")
+  adv.tolBox:SetSize(60, 20)
+  adv.tolBox:SetPoint("LEFT", tolLabel, "RIGHT", 4, 0)
+  adv.tolBox:SetAutoFocus(false)
+  adv.tolBox:SetNumeric(true)
+  adv.tolBox:SetScript("OnEnterPressed", function(self)
+    local v = tonumber(self:GetText())
+    if v and v >= 0 and v <= 50 then MF:SetSetting("priceTolerancePercent", v) end
+    self:ClearFocus()
+    UI:RefreshAdvanced()
+  end)
+  adv.tolBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
   adv.strategyLabel = advPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   adv.strategyLabel:SetPoint("TOPLEFT", 12, -226)
@@ -927,11 +1032,12 @@ function UI:Create()
   frame.title = title
   frame.close = close
   frame.statusText, frame.statusLeft, frame.statusRight = statusText, statusLeft, statusRight
+  diagButton = adv.diagButton
   frame.scanButton, frame.recalcButton, frame.diagButton = scanButton, recalcButton, diagButton
   frame.buyButton, frame.listButton = buyButton, listButton
   frame.targetBox, frame.budgetBox = targetBox, budgetBox
   frame.targetLabel, frame.budgetLabel = targetLabel, budgetLabel
-  frame.onlyUsableToggle, frame.dryRunToggle = onlyUsableBtn, dryRunBtn
+  frame.onlyUsableToggle = onlyUsableBtn
   frame.detailPanel, frame.detailText, frame.planText = detailPanel, detailText, planText
   frame.progressBar = progressBar
   frame.scroll = scroll
