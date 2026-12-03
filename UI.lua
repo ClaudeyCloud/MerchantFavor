@@ -21,6 +21,7 @@ local scanButton, diagButton, listButton, buyButton
 local targetBox, budgetBox
 local holdingsText
 local onlyUsableBtn
+local bagCrateCheck, bagMatCheck
 local progressBar
 local detailText, planText
 local selectedCrateID
@@ -123,6 +124,10 @@ local function makeRow(parent, index)
           MF.Util.Money(data.crateMin), data.crateDepth), 1, 1, 1, true)
       end
       GameTooltip:AddLine(("可购箱子：%d"):format(data.crateQty or 0), 0.8, 0.8, 0.8)
+      if (data.bagCrates or 0) > 0 then
+        GameTooltip:AddLine(("|cffe6b422背包已有：%d 个（勾选「使用背包中的板条箱」可只买材料）|r"):format(
+          data.bagCrates), 1, 1, 1, true)
+      end
       if data.crateSrc ~= "scan" then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("|cffffaa00箱子价格来自 Auctionator 价格库（参考，未必是当前最低一口价）。|r", 1, 1, 1, true)
@@ -224,7 +229,17 @@ function UI:RenderRows()
         row.data = data
         row.crateID = data.crateID
         row.icon:SetTexture(MF.Util.ItemIcon(data.crateID))
-        row.name:SetText(trimCrateName(data.crate.name))
+        local nameText = trimCrateName(data.crate.name)
+        local bagN = 0
+        if MF.Holdings and MF.Holdings.crates then
+          local hc = MF.Holdings.crates[data.crateID]
+          bagN = hc and hc.bags or 0
+        end
+        data.bagCrates = bagN
+        if bagN > 0 then
+          nameText = nameText .. (" |cffe6b422（背包%d）|r"):format(bagN)
+        end
+        row.name:SetText(nameText)
         if not data.usable then
           rank = 0
           row.name:SetTextColor(0.45, 0.45, 0.45)
@@ -344,6 +359,12 @@ function UI:RenderPlan()
     end
     lines[#lines + 1] = ("Lv%d 可用：还需要 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
       UnitLevel("player") or 0, plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost))
+    if (plan.ownCrates or 0) > 0 then
+      lines[#lines + 1] = ("|cff99ffcc其中使用背包中的板条箱 %d 个（只买材料）|r"):format(plan.ownCrates)
+    end
+    if (plan.bagMatUsed or 0) > 0 then
+      lines[#lines + 1] = ("|cff99ffcc使用背包中的材料 %d 件|r"):format(plan.bagMatUsed)
+    end
     for _, e in ipairs(plan.entries) do
       lines[#lines + 1] = ("%s ×%d（%d 青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
     end
@@ -852,12 +873,11 @@ function UI:Create()
   -- 持有量提示行：当前青睐 / 合计目标 / 背包板条箱（银行不计）
   holdingsText = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   holdingsText:SetPoint("TOPLEFT", 4, -32)
-  holdingsText:SetPoint("TOPRIGHT", -4, -32)
+  holdingsText:SetPoint("TOPRIGHT", -292, -32)
   holdingsText:SetJustifyH("LEFT")
   holdingsText:SetText("")
 
-  local function makeToggle(parent, label, tip, getter, setter)
-    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  local function makeToggle(parent, label, tip, getter, setter)    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     btn:SetSize(104, 22)
     local function refresh()
       btn:SetText(label .. (getter() and "：开" or "：关"))
@@ -886,6 +906,59 @@ function UI:Create()
     self.refresh()
     UI:Refresh()
   end)
+
+  -- 背包抵扣勾选框（自绘，12.x 无 UICheckBoxTemplate）
+  local function makeBagCheck(parent, label, tip, settingKey, width)
+    local cb = CreateFrame("Button", nil, parent)
+    cb:SetSize(width or 132, 18)
+    cb.box = cb:CreateTexture(nil, "BACKGROUND")
+    cb.box:SetSize(14, 14)
+    cb.box:SetPoint("LEFT", 0, 0)
+    cb.box:SetColorTexture(0.10, 0.10, 0.12, 1)
+    cb.border = cb:CreateTexture(nil, "OVERLAY")
+    cb.border:SetSize(16, 16)
+    cb.border:SetPoint("CENTER", cb.box, "CENTER")
+    cb.border:SetColorTexture(0.4, 0.4, 0.45, 1)
+    cb.check = cb:CreateTexture(nil, "OVERLAY", nil, 2)
+    cb.check:SetSize(10, 10)
+    cb.check:SetPoint("CENTER", cb.box, "CENTER")
+    cb.check:SetColorTexture(0.25, 0.9, 0.45, 1)
+    cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cb.text:SetPoint("LEFT", 22, 0)
+    cb.text:SetJustifyH("LEFT")
+    cb.text:SetText(label)
+    cb.text:SetTextColor(0.9, 0.9, 0.9)
+    local function refresh()
+      cb.check:SetShown(MF:Setting(settingKey) and true or false)
+    end
+    cb.refresh = refresh
+    cb:SetScript("OnClick", function()
+      MF:SetSetting(settingKey, not MF:Setting(settingKey))
+      refresh()
+      UI:Refresh()
+    end)
+    cb:SetScript("OnEnter", function(self)
+      self.text:SetTextColor(1, 0.9, 0.4)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function(self)
+      self.text:SetTextColor(0.9, 0.9, 0.9)
+      GameTooltip:Hide()
+    end)
+    refresh()
+    return cb
+  end
+
+  bagCrateCheck = makeBagCheck(bottom, "使用背包中的板条箱",
+    "计算和采购时，把背包里已有的板条箱当作已拥有：只花材料钱，不再买箱子。银行里的不算。",
+    "useBagCrates", 132)
+  bagMatCheck = makeBagCheck(bottom, "使用背包中的材料",
+    "计算和采购时，先用背包里已有的材料（布/皮/矿等），只买不够的部分。",
+    "useBagMaterials", 120)
+  bagCrateCheck:SetPoint("TOPRIGHT", bagMatCheck, "TOPLEFT", -10, 0)
+  bagMatCheck:SetPoint("TOPRIGHT", bottom, "TOPRIGHT", -4, -30)
 
   listButton = CreateFrame("Button", nil, bottom, "UIPanelButtonTemplate")
   listButton:SetSize(170, 24)
@@ -1147,6 +1220,7 @@ function UI:Create()
   frame.targetBox, frame.budgetBox = targetBox, budgetBox
   frame.targetLabel, frame.budgetLabel = targetLabel, budgetLabel
   frame.onlyUsableToggle = onlyUsableBtn
+  frame.bagCrateCheck, frame.bagMatCheck = bagCrateCheck, bagMatCheck
   frame.detailPanel, frame.detailText, frame.planText = detailPanel, detailText, planText
   frame.progressBar = progressBar
   frame.scroll = scroll
@@ -1182,6 +1256,10 @@ function UI:Toggle()
   else
     frame:Show()
   end
+end
+
+function UI:IsCreated()
+  return frame ~= nil
 end
 
 function UI:Show()

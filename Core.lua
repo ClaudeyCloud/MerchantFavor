@@ -31,7 +31,8 @@ local DEFAULTS = {
   scanDepthCrates = 10,      -- 板条箱取价深度（件）：默认 10（箱子常被低挂 1 件钓鱼）
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子
-  useBagStock = false,       -- 预留：扣除背包里已有的箱子/材料（尚未实现，见 TODO）
+  useBagCrates = false,      -- 方案/采购使用背包里已有的板条箱（只买材料）
+  useBagMaterials = false,   -- 方案/采购使用背包里已有的材料
   favorCurrencyID = 0,       -- 商人青睐货币 ID；0 = 按名称自动识别
   -- 采购
   targetFavor = 300,         -- 还需要多少青睐（不含已持有；合计目标 = 持有 + 本值）
@@ -118,6 +119,7 @@ local Holdings = {
   favorCurrencyID = 0,
   favorName = nil,
   crates = {},           -- crateID -> { bags, bank, name }
+  materials = {},        -- matID -> 背包数量（用于「使用背包材料」）
   bagTotal = 0,          -- 背包里的板条箱总数
   bankTotal = 0,         -- 银行里的板条箱总数（不计入持有）
 }
@@ -149,6 +151,7 @@ end
 
 local function readCrateHolding()
   Holdings.crates = {}
+  Holdings.materials = {}
   local bagTotal, bankTotal = 0, 0
   for id, crate in pairs(MF.Data and MF.Data.crates or {}) do
     local bags = MF.Util.BagCount(id)
@@ -158,6 +161,10 @@ local function readCrateHolding()
       bagTotal = bagTotal + bags
       bankTotal = bankTotal + bank
     end
+  end
+  for id in pairs(MF.Data and MF.Data.materials or {}) do
+    local bags = MF.Util.BagCount(id)
+    if bags > 0 then Holdings.materials[id] = bags end
   end
   Holdings.bagTotal = bagTotal
   Holdings.bankTotal = bankTotal
@@ -185,6 +192,10 @@ function MF:RefreshHoldings()
   end
   if self.UI and self.UI.RefreshHoldings then
     self.UI:RefreshHoldings()
+  end
+  -- 背包变化会影响排行/方案（启用背包抵扣时），已建窗口就整体刷一次
+  if self.UI and self.UI.IsCreated and self.UI:IsCreated() then
+    self.UI:Refresh()
   end
   return Holdings
 end

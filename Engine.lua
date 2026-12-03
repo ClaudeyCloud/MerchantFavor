@@ -22,6 +22,9 @@ function Engine:Recompute()
   local playerLevel = UnitLevel("player") or 1
   local rows = {}
   self.usableCount, self.totalCount = 0, 0
+  local Holdings = MF.Holdings
+  local bagCratesOn = MF:Setting("useBagCrates")
+  local bagMatsOn = MF:Setting("useBagMaterials")
 
   for crateID, crate in pairs(MF.Data.crates) do
     self.totalCount = self.totalCount + 1
@@ -50,20 +53,38 @@ function Engine:Recompute()
       row.crateMin = crateMeta and crateMeta.minUnit or nil
       row.crateDepth = crateMeta and crateMeta.depth or nil
 
+      -- 背包抵扣：有存货的箱子按「箱体 0 金」算边际成本（只花材料钱）
+      local bagCrates = 0
+      if bagCratesOn and Holdings and Holdings.crates then
+        local hc = Holdings.crates[crateID]
+        bagCrates = hc and hc.bags or 0
+      end
+      row.bagCrates = bagCrates
+      local crateUnitEff = crateUnit
+      if bagCrates > 0 then crateUnitEff = 0 end
+      row.crateUnitEff = crateUnitEff
+
       local bestTotal, bestIndex
       for oi, option in ipairs(crate.options) do
         local oc = self:GetOptionCost(option)
+        local matBag = 0
+        if bagMatsOn and Holdings and Holdings.materials then
+          matBag = Holdings.materials[option[2]] or 0
+        end
+        local freeQty = math.min(matBag, option[1])
         local opt = {
           index = oi,
           qty = option[1],
           matID = option[2],
           matName = MF.Util.ItemName(option[2]),
           matUnit = oc and oc.unit,
-          matCost = oc and oc.cost,
+          matCost = oc and ((option[1] - freeQty) * oc.unit),
+          matCostFull = oc and oc.cost,
+          matFree = freeQty,
           valid = oc ~= nil and crateUnit ~= nil,
         }
         if opt.valid then
-          opt.total = oc.cost + crateUnit
+          opt.total = opt.matCost + crateUnitEff
           opt.gpf = opt.total / favor
           if not bestTotal or opt.total < bestTotal then
             bestTotal = opt.total
@@ -173,53 +194,93 @@ function Engine:BuildPlan(opts)
     plan.usingReference = true
   end
 
+  -- 背包库存池（只在勾选时启用；按箱/按材料分别消耗）
+  local Holdings = MF.Holdings
+  local cratesLeft, matsLeft = {}, {}
+  if MF:Setting("useBagCrates") and Holdings and Holdings.crates then
+    for id, c in pairs(Holdings.crates) do
+      if c.bags and c.bags > 0 then cratesLeft[id] = c.bags end
+    end
+  end
+  if MF:Setting("useBagMaterials") and Holdings and Holdings.materials then
+    for id, n in pairs(Holdings.materials) do
+      if n and n > 0 then matsLeft[id] = n end
+    end
+  end
+
   for _, r in ipairs(candidates) do
     if plan.totalFavor >= target or plan.crateCount >= maxCrates then break end
-    local avail = r.crateQty
-    if not avail or avail <= 0 then
-      -- 库存未知时假设无限（面板里会标注）
-      avail = math.ceil((target - plan.totalFavor) / r.favor)
-    end
-    local need = math.ceil((target - plan.totalFavor) / r.favor)
-    local count = math.min(need, avail, maxCrates - plan.crateCount)
-    if count > 0 then
-      local cost = count * r.total
-      if budget > 0 and plan.totalCost + cost > budget then
-        -- 预算不足，按剩余预算能买几个算几个
-        local affordable = math.floor((budget - plan.totalCost) / r.total)
-        if affordable <= 0 then break end
-        count = math.min(count, affordable)
-        cost = count * r.total
-      end
-      if count > 0 then
-        local entry = {
-          crateID = r.crateID,
-          crate = r.crate,
-          count = count,
-          favor = r.favor * count,
-          crateUnit = r.crateUnit, -- 计划时的单价基准（一键购买据此判断涨价幅度）
-          option = r.options[r.bestIndex],
-          total = r.total * count,
-          gpf = r.gpf,
-        }
-        plan.entries[#plan.entries + 1] = entry
-        plan.totalCost = plan.totalCost + entry.total
-        plan.totalFavor = plan.totalFavor + entry.favor
-        plan.crateCount = plan.crateCount + count
+    local opt = r.options[r.bestIndex]
+    if not opt then break end
 
-        local function addMat(matID, qty, cost)
-          local m = plan.materials[matID]
-          if not m then
-            m = { qty = 0, cost = 0 }
-            plan.materials[matID] = m
-          end
-          m.qty = m.qty + qty
-          m.cost = m.cost + cost
-        end
-        addMat(r.crateID, count, count * r.crateUnit)
-        local opt = r.options[r.bestIndex]
-        addMat(opt.matID, opt.qty * count, opt.qty * count * opt.matUnit)
+    local ownedLeft = cratesLeft[r.crateID] or 0
+    local need = math.ceil((target - plan.totalFavor) / r.favor)
+    local avail
+    if (r.crateQty or 0) <= 0 then
+      -- 库存未知时假设无限（面板里会标注）
+      avail = need
+    else
+      avail = r.crateQty + ownedLeft
+    end
+    local count = math.min(need, avail, maxCrates - plan.crateCount)
+
+    -- 一次算清：背包箱子抵扣 / 背包材料抵扣后的实际花费
+    local function costOf(n)
+      local freeC = math.min(ownedLeft, n)
+      local paidC = n - freeC
+      local qtyTotal = opt.qty * n
+      local freeM = math.min(matsLeft[opt.matID] or 0, qtyTotal)
+      local buyM = qtyTotal - freeM
+      local cost = paidC * (r.crateUnit or 0) + buyM * (opt.matUnit or 0)
+      return cost, freeC, freeM
+    end
+
+    if count > 0 and budget > 0 then
+      -- 预算不足时按剩余预算能买几个算几个（数量级很小，直接递减）
+      while count > 0 and plan.totalCost + (costOf(count)) > budget do
+        count = count - 1
       end
+    end
+
+    if count > 0 then
+      local cost, freeC, freeM = costOf(count)
+      local paidC = count - freeC
+      local entry = {
+        crateID = r.crateID,
+        crate = r.crate,
+        count = count,
+        ownCrates = freeC,
+        buyCrates = paidC,
+        favor = r.favor * count,
+        crateUnit = r.crateUnit, -- 计划时的单价基准（一键购买据此判断涨价幅度）
+        option = opt,
+        total = cost,
+        gpf = cost / (r.favor * count),
+      }
+      plan.entries[#plan.entries + 1] = entry
+      plan.totalCost = plan.totalCost + cost
+      plan.totalFavor = plan.totalFavor + entry.favor
+      plan.crateCount = plan.crateCount + count
+      plan.ownCrates = (plan.ownCrates or 0) + freeC
+      plan.bagMatUsed = (plan.bagMatUsed or 0) + freeM
+
+      -- 消耗背包库存
+      if freeC > 0 then cratesLeft[r.crateID] = ownedLeft - freeC end
+      if freeM > 0 then matsLeft[opt.matID] = (matsLeft[opt.matID] or 0) - freeM end
+
+      local function addMat(matID, qty, cost)
+        if qty <= 0 then return end
+        local m = plan.materials[matID]
+        if not m then
+          m = { qty = 0, cost = 0 }
+          plan.materials[matID] = m
+        end
+        m.qty = m.qty + qty
+        m.cost = m.cost + cost
+      end
+      addMat(r.crateID, paidC, paidC * (r.crateUnit or 0))
+      local qtyTotal = opt.qty * count
+      addMat(opt.matID, qtyTotal - freeM, (qtyTotal - freeM) * (opt.matUnit or 0))
     end
   end
 

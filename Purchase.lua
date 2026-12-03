@@ -79,6 +79,8 @@ end
 
 -- ===== 方案 -> 待购清单 =====
 -- itemID -> { id, qty, baseUnit }（baseUnit = 计划时用的单价，作为涨价基准）
+-- 数量以 plan.materials 为准：Engine 在勾选「用背包」时已扣掉背包里的箱子/材料，
+-- 这里不能再按 entries 重算，否则会把已有的物品又买一遍。
 function Purchase:PlanToItems(plan)
   local items, order = {}, {}
 
@@ -96,12 +98,29 @@ function Purchase:PlanToItems(plan)
     end
   end
 
+  local materials = plan.materials
+  local hasMaterials = materials and next(materials) ~= nil
+
+  if hasMaterials then
+    for matID, m in pairs(materials) do
+      add(matID, m.qty, nil)
+    end
+  else
+    -- 兼容没有 materials 的方案（例如手工构造的 plan）
+    for _, e in ipairs(plan.entries or {}) do
+      local opt = e.option
+      add(e.crateID, e.buyCrates or e.count, e.crateUnit)
+      if opt then
+        add(opt.matID, opt.qty * (e.buyCrates or e.count), opt.matUnit)
+      end
+    end
+  end
+
+  -- 补单价基准（涨价判定的参照）
   for _, e in ipairs(plan.entries or {}) do
     local opt = e.option
-    add(e.crateID, e.count, e.crateUnit)
-    if opt then
-      add(opt.matID, opt.qty * e.count, opt.matUnit)
-    end
+    if items[e.crateID] then items[e.crateID].baseUnit = e.crateUnit end
+    if opt and items[opt.matID] then items[opt.matID].baseUnit = opt.matUnit end
   end
 
   local list = {}
