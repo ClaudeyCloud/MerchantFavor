@@ -16,6 +16,7 @@ local function help()
     { "/mf list", "把方案生成 Auctionator 购物清单" },
     { "/mf buy", "一键购买当前方案（真实下单，先弹确认框）" },
     { "/mf bag", "查看当前青睐数量与背包/银行里的板条箱" },
+    { "/mf raw", "打印原始计数/容器格子（验证银行数量是否可信）" },
     { "/mf cur", "列出追踪中的货币（用来确认青睐货币ID）" },
     { "/mf tol <百分比>", "涨价容忍度（默认 5，超出则暂停并两次确认）" },
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
@@ -123,6 +124,54 @@ local function dispatch(msg)
     end
     if h.bankTotal > 0 then
       MF:Print("|cffffaa00银行里的箱子不算持有：要交商人得先取到背包。|r")
+    end
+  elseif cmd == "raw" then
+    -- 验证用：把「银行数量」依赖的原始返回值全打出来
+    local u = MF.Util
+    MF:Print("=== 板条箱原始计数（bags / withBank / reagent）===")
+    local ids = {}
+    for id in pairs(MF.Data and MF.Data.crates or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local any = false
+    for _, id in ipairs(ids) do
+      local bags = u.BagCount(id)
+      local okB, withBank = pcall(C_Item.GetItemCount, id, true, true, false)
+      local okR, withReagent = pcall(C_Item.GetItemCount, id, false, true, true)
+      if bags > 0 or (okB and withBank > 0) or (okR and withReagent > 0) then
+        any = true
+        MF:Print(("  %s [%d] bags=%d withBank=%s reagentBank=%s"):format(
+          u.ItemName(id), id, bags,
+          okB and tostring(withBank) or "ERR",
+          okR and tostring(withReagent) or "ERR"))
+      end
+    end
+    if not any then MF:Print("  （没有持有任何板条箱）") end
+
+    MF:Print("=== 容器格子（负 ID 常为银行）===")
+    if C_Container and C_Container.GetContainerNumSlots then
+      local found = false
+      for bag = -8, 12 do
+        local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
+        if ok and type(n) == "number" and n > 0 then
+          found = true
+          local used, box = 0, 0
+          if C_Container.GetContainerItemInfo then
+            for slot = 1, n do
+              local oki, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+              if oki and type(info) == "table" and info.itemID then
+                used = used + (info.stackCount or 0)
+                if MF.Data and MF.Data.crates[info.itemID] then
+                  box = box + (info.stackCount or 0)
+                end
+              end
+            end
+          end
+          MF:Print(("  bag %d：%d 格，共 %d 件，其中板条箱 %d"):format(bag, n, used, box))
+        end
+      end
+      if not found then MF:Print("  没有可用容器格子（银行可能没开）") end
+    else
+      MF:Print("  C_Container.GetContainerNumSlots 不可用")
     end
   elseif cmd == "cur" then
     local list = MF.Util.CurrencyList()
