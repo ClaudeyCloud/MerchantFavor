@@ -7,14 +7,15 @@
 ## 当前进度速览
 
 - 可运行版本 v0.1.0 已在游戏内加载过；扫描、排行、方案、UI、EUI 皮肤均已实现。
-- 待进游戏验证：两页签/高级页布局、EUI 皮肤、一键购买实测。
+- 2026-12-03 新增持有量：读青睐货币 + 背包板条箱（银行不算，单独提示）；底部「还需要青睐」按增量填。
+- 待进游戏验证：两页签/高级页布局、EUI 皮肤、一键购买实测、持有量识别（`/mf bag`、`/mf cur`）。
 - 数据：30 箱子 / 96 材料 / 313 配方（`tools/gen_data.py` 生成；青睐值高级/大师级为估算，带 `?`）。
 
 ## 文件地图
 
 | 文件 | 职责 |
 |---|---|
-| `Core.lua` | 命名空间、SavedVariables、默认设置、事件 |
+| `Core.lua` | 命名空间、SavedVariables、默认设置、事件、持有量（青睐货币 + 背包板条箱） |
 | `Data.lua` | 生成数据：crates/materials/recipes/priceIDs（**勿手改**） |
 | `Util.lua` | 物品信息（C_Item 封装）、金银铜图标、背包计数 |
 | `Prices.lua` | 价格双源：实时扫描缓存 / Auctionator 价格库；参考价标记 |
@@ -26,7 +27,7 @@
 | `Skin.lua` | 可选 EllesmereUI 皮肤（官方 RegisterSkin API） |
 | `Diagnostics.lua` | 环境探测（写 MerchantFavorDiag） |
 | `Slash.lua` | `/mf` 命令 |
-| `tools/` | gen_data.py / lua_check.py / test_engine.py / analyze_prices.py |
+| `tools/` | gen_data.py / lua_check.py / test_engine.py / test_purchase.py / test_holdings.py / analyze_prices.py |
 | `docs/eui-integration.md` | EUI 皮肤调研全文 |
 
 ## 关键环境事实
@@ -62,4 +63,6 @@ python tools\analyze_prices.py --level 28 --target 100   # 用真实 SavedVariab
    注意 commodity 走 `StartCommoditiesPurchase/ConfirmCommoditiesPurchase`，非 commodity 走 `PlaceBid`。
 2. 青睐值校准（`/mf favor <ID> <点数>`）；考虑交箱自动校准。
 3. 核对 Auctionator 参考价是否整组价（当前标 `~` 且不进方案）。
-4. 可选：配方目标规划、库存抵扣、工匠文书/声望、价格历史。
+4. **高级功能（待办）**：方案抵扣背包已有——`useBagStock`。持有量已经在读（`MF.Holdings`，含背包/银行拆分），
+   下一步让 `Engine:BuildPlan` 扣掉背包里的板条箱与材料，并在方案里标注「已有 X 个，还需买 Y 个」。
+5. 可选：配方目标规划、工匠文书/声望、价格历史。

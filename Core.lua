@@ -31,9 +31,10 @@ local DEFAULTS = {
   scanDepthCrates = 10,      -- 板条箱取价深度（件）：默认 10（箱子常被低挂 1 件钓鱼）
   -- 计算
   onlyUsable = true,         -- 只显示当前角色等级可用的箱子
-  useBagStock = false,       -- 预留：扣除背包里已有的材料
+  useBagStock = false,       -- 预留：扣除背包里已有的箱子/材料（尚未实现，见 TODO）
+  favorCurrencyID = 0,       -- 商人青睐货币 ID；0 = 按名称自动识别
   -- 采购
-  targetFavor = 300,         -- 目标青睐点数
+  targetFavor = 300,         -- 还需要多少青睐（不含已持有；合计目标 = 持有 + 本值）
   budget = 0,                -- 金币预算（铜币），0 = 不限
   priceTolerancePercent = 5, -- 一键购买允许的涨价幅度（%）；超出则暂停并两次确认
   shoppingListName = "商人青睐采购",
@@ -109,9 +110,91 @@ function MF:IsCrateUsable(crate)
   return level >= (crate.req or 0)
 end
 
+-- ===== 持有量（青睐货币 + 背包板条箱）=====
+-- 只读缓存，供 UI/后续方案使用。银行里的板条箱不算持有，单独记出来提示用户。
+local Holdings = {
+  ready = false,
+  favor = 0,             -- 当前青睐数量
+  favorCurrencyID = 0,
+  favorName = nil,
+  crates = {},           -- crateID -> { bags, bank, name }
+  bagTotal = 0,          -- 背包里的板条箱总数
+  bankTotal = 0,         -- 银行里的板条箱总数（不计入持有）
+}
+MF.Holdings = Holdings
+
+function MF:GetHoldings()
+  return Holdings
+end
+
+local function readFavorHolding()
+  local id = tonumber(MF:Setting("favorCurrencyID")) or 0
+  local info = id > 0 and MF.Util.CurrencyInfo(id) or nil
+  if not info or not info.name then
+    -- 自动识别：货币列表里找「青睐」/「favor」
+    local foundID, foundName = MF.Util.FindCurrencyByKeyword("青睐")
+    if not foundID then
+      foundID, foundName = MF.Util.FindCurrencyByKeyword("favor")
+    end
+    if foundID then
+      id = foundID
+      MF:SetSetting("favorCurrencyID", id)
+      info = MF.Util.CurrencyInfo(id) or { name = foundName, quantity = 0 }
+    end
+  end
+  Holdings.favorCurrencyID = id or 0
+  Holdings.favorName = info and info.name or nil
+  Holdings.favor = tonumber(info and (info.quantity or info.amount)) or 0
+end
+
+local function readCrateHolding()
+  Holdings.crates = {}
+  local bagTotal, bankTotal = 0, 0
+  for id, crate in pairs(MF.Data and MF.Data.crates or {}) do
+    local bags = MF.Util.BagCount(id)
+    local bank = MF.Util.BankCount(id)
+    if bags > 0 or bank > 0 then
+      Holdings.crates[id] = { bags = bags, bank = bank, name = crate.name }
+      bagTotal = bagTotal + bags
+      bankTotal = bankTotal + bank
+    end
+  end
+  Holdings.bagTotal = bagTotal
+  Holdings.bankTotal = bankTotal
+end
+
+-- 重新读取持有量；事件驱动（BAG_UPDATE_DELAYED / CURRENCY_DISPLAY_UPDATE）
+function MF:RefreshHoldings()
+  if not self.Util then return Holdings end
+  Holdings.ready = true
+  local ok, err = pcall(function()
+    readFavorHolding()
+    readCrateHolding()
+  end)
+  if not ok then
+    self:Debug("RefreshHoldings failed: " .. tostring(err))
+  end
+  -- 留一份快照，方便离线看（tools 里可以读）
+  if self.db then
+    self.db.holdings = {
+      favor = Holdings.favor,
+      bagTotal = Holdings.bagTotal,
+      bankTotal = Holdings.bankTotal,
+      ts = (time and time()) or 0,
+    }
+  end
+  if self.UI and self.UI.RefreshHoldings then
+    self.UI:RefreshHoldings()
+  end
+  return Holdings
+end
+
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 eventFrame:SetScript("OnEvent", function(self, event, arg1)
   if event == "ADDON_LOADED" and arg1 == addonName then
     MF:InitDB()
@@ -121,5 +204,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
     if MF.Prices then MF.Prices:Init() end
     if MF.Confirm and MF.Confirm.Init then MF.Confirm:Init() end
     if MF.Engine then MF.Engine:Recompute() end
+    MF:RefreshHoldings()
+    if MF.Holdings and MF.Holdings.bankTotal > 0 then
+      MF:Print(("|cffffaa00银行里有 %d 个板条箱，不算持有：交给商人前要先取到背包。|r"):format(
+        MF.Holdings.bankTotal))
+    end
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "BAG_UPDATE_DELAYED" then
+    MF:RefreshHoldings()
+  elseif event == "CURRENCY_DISPLAY_UPDATE" then
+    MF:RefreshHoldings()
   end
 end)

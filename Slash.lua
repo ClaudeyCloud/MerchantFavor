@@ -15,6 +15,8 @@ local function help()
     { "/mf plan <青睐数>", "计算采购方案" },
     { "/mf list", "把方案生成 Auctionator 购物清单" },
     { "/mf buy", "一键购买当前方案（真实下单，先弹确认框）" },
+    { "/mf bag", "查看当前青睐数量与背包/银行里的板条箱" },
+    { "/mf cur", "列出追踪中的货币（用来确认青睐货币ID）" },
     { "/mf tol <百分比>", "涨价容忍度（默认 5，超出则暂停并两次确认）" },
     { "/mf favor <箱子ID> <点数>", "校准某箱子的青睐值" },
     { "/mf delay <秒>", "调整扫描间隔（默认 0.6，服务器限频严重时调大）" },
@@ -105,6 +107,40 @@ local function dispatch(msg)
       MF.Purchase:Start()
     else
       MF:Print("采购模块尚未加载。")
+    end
+  elseif cmd == "bag" then
+    local h = MF:RefreshHoldings()
+    local name = h.favorName or "未识别"
+    MF:Print(("青睐：|cffffffff%d|r（%s，货币ID %s）"):format(h.favor, name, tostring(h.favorCurrencyID)))
+    MF:Print(("背包板条箱：|cffffffff%d|r 个   银行：|cffaaaaaa%d|r 个（不算持有）"):format(
+      h.bagTotal, h.bankTotal))
+    local ids = {}
+    for id in pairs(h.crates) do ids[#ids + 1] = id end
+    table.sort(ids, function(a, b) return MF.Util.ItemName(a) < MF.Util.ItemName(b) end)
+    for _, id in ipairs(ids) do
+      local c = h.crates[id]
+      MF:Print(("  %s：背包 %d，银行 %d"):format(MF.Util.ItemName(id), c.bags, c.bank))
+    end
+    if h.bankTotal > 0 then
+      MF:Print("|cffffaa00银行里的箱子不算持有：要交商人得先取到背包。|r")
+    end
+  elseif cmd == "cur" then
+    local list = MF.Util.CurrencyList()
+    local shown, marked = 0, 0
+    for _, c in ipairs(list) do
+      local lname = tostring(c.name):lower()
+      if lname:find("青睐", 1, true) or lname:find("favor", 1, true) then
+        marked = marked + 1
+        MF:Print(("|cff99ff99%s = %d|r  (id=%s)"):format(c.name, c.quantity, tostring(c.id)))
+      elseif c.quantity and c.quantity > 0 and shown < 25 then
+        shown = shown + 1
+        MF:Print(("  %s = %d  (id=%s)"):format(c.name, c.quantity, tostring(c.id)))
+      end
+    end
+    MF:Print(("共 %d 种货币，已命中青睐 %d 种；当前识别 ID：%s"):format(
+      #list, marked, tostring(MF:Setting("favorCurrencyID"))))
+    if marked == 0 then
+      MF:Print("|cffffaa00没找到名字带「青睐/favor」的货币：可能在未追踪列表，或不是货币。|r")
     end
   elseif cmd == "tol" then
     local v = tonumber(rest)

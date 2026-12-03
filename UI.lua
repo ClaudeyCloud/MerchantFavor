@@ -19,6 +19,7 @@ local headers = {}
 local statusText, statusLeft, statusRight
 local scanButton, diagButton, listButton, buyButton
 local targetBox, budgetBox
+local holdingsText
 local onlyUsableBtn
 local progressBar
 local detailText, planText
@@ -341,7 +342,7 @@ function UI:RenderPlan()
     if plan.usingReference then
       lines[#lines + 1] = "|cffffaa00无实时扫描数据，方案使用 Auctionator 参考价，建议先 /mf scan|r"
     end
-    lines[#lines + 1] = ("Lv%d 可用：目标 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
+    lines[#lines + 1] = ("Lv%d 可用：还需要 %d 青睐 → 预计 %d 青睐，花费 %s"):format(
       UnitLevel("player") or 0, plan.target, plan.totalFavor, MF.Util.Money(plan.totalCost))
     for _, e in ipairs(plan.entries) do
       lines[#lines + 1] = ("%s ×%d（%d 青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
@@ -423,6 +424,26 @@ function UI:ScanSelectedCrate()
   end
 end
 
+-- 持有量行：先显示已有多少，再让用户填还需要多少
+function UI:RefreshHoldings()
+  if not holdingsText then return end
+  local h = MF.Holdings or (MF.GetHoldings and MF:GetHoldings())
+  if not h then return end
+  local need = tonumber(targetBox and targetBox:GetText()) or tonumber(MF:Setting("targetFavor")) or 0
+  local parts = {}
+  if h.favorName then
+    parts[#parts + 1] = ("当前青睐 |cffffffff%d|r"):format(h.favor)
+    parts[#parts + 1] = ("合计目标 |cffffcc66%d|r"):format(h.favor + need)
+  else
+    parts[#parts + 1] = "|cffffaa00当前青睐：未识别|r（货币可用 /mf cur 查）"
+  end
+  parts[#parts + 1] = ("背包板条箱 |cffffffff%d|r 个"):format(h.bagTotal)
+  if h.bankTotal > 0 then
+    parts[#parts + 1] = ("|cffffaa00银行里 %d 个，不算持有|r"):format(h.bankTotal)
+  end
+  holdingsText:SetText(table.concat(parts, "    |cff555555·|r    "))
+end
+
 function UI:Refresh()
   if not frame then return end
   MF.Engine:Recompute()
@@ -430,6 +451,7 @@ function UI:Refresh()
   self:RenderDetail()
   self:RenderPlan()
   self:RefreshStatus()
+  self:RefreshHoldings()
 end
 
 -- ===== 高级页 =====
@@ -794,7 +816,7 @@ function UI:Create()
   -- 与右侧按钮（高 24，TOP 锚在 0，中心 -12）垂直居中对齐；
   -- 左侧输入框/开关都相对这个标签居中，所以整行会落在同一水平线上。
   targetLabel:SetPoint("LEFT", 4, -12)
-  targetLabel:SetText("目标青睐：")
+  targetLabel:SetText("还需要青睐：")
 
   targetBox = CreateFrame("EditBox", nil, bottom, "InputBoxTemplate")
   targetBox:SetSize(70, 20)
@@ -805,6 +827,7 @@ function UI:Create()
   targetBox:SetScript("OnEnterPressed", function(self)
     MF:SetSetting("targetFavor", tonumber(self:GetText()) or 300)
     self:ClearFocus()
+    UI:RefreshHoldings()
     UI:Refresh()
   end)
   targetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -825,6 +848,13 @@ function UI:Create()
     UI:Refresh()
   end)
   budgetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  -- 持有量提示行：当前青睐 / 合计目标 / 背包板条箱（银行不计）
+  holdingsText = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  holdingsText:SetPoint("TOPLEFT", 4, -32)
+  holdingsText:SetPoint("TOPRIGHT", -4, -32)
+  holdingsText:SetJustifyH("LEFT")
+  holdingsText:SetText("")
 
   local function makeToggle(parent, label, tip, getter, setter)
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -879,7 +909,7 @@ function UI:Create()
   buyButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   planText = bottom:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  planText:SetPoint("TOPLEFT", 4, -32)
+  planText:SetPoint("TOPLEFT", 4, -52)
   planText:SetPoint("BOTTOMRIGHT", 4, 4)
   planText:SetJustifyH("LEFT")
   planText:SetJustifyV("TOP")

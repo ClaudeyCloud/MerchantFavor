@@ -142,7 +142,7 @@ function Util.Round(n, digits)
   return math.floor(n * mult + 0.5) / mult
 end
 
--- 背包中该物品数量
+-- 背包中该物品数量（只算背包，不含银行/战团银行）
 function Util.BagCount(itemID)
   local count = safeCall(C_Item and C_Item.GetItemCount, itemID, false, true, false)
   if type(count) == "number" then return count end
@@ -151,6 +151,64 @@ function Util.BagCount(itemID)
     if ok then return tonumber(n) or 0 end
   end
   return 0
+end
+
+-- 银行中该物品数量（只算银行；板条箱放银行里不算持有）
+function Util.BankCount(itemID)
+  local total = safeCall(C_Item and C_Item.GetItemCount, itemID, true, true, false)
+  if type(total) ~= "number" then return 0 end
+  return math.max(0, total - Util.BagCount(itemID))
+end
+
+-- 货币信息：优先 C_CurrencyInfo，回落到老的 GetCurrencyInfo
+function Util.CurrencyInfo(currencyID)
+  if not currencyID then return nil end
+  if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+    local info = safeCall(C_CurrencyInfo.GetCurrencyInfo, currencyID)
+    if type(info) == "table" and (info.name or info.quantity) then
+      return info
+    end
+  end
+  if type(GetCurrencyInfo) == "function" then
+    local ok, name, amount = pcall(GetCurrencyInfo, currencyID)
+    if ok and name then
+      return { currencyID = currencyID, name = name, quantity = amount or 0 }
+    end
+  end
+  return nil
+end
+
+-- 遍历已追踪货币，返回 { {id, name, quantity}, ... }
+function Util.CurrencyList()
+  local out = {}
+  if not (C_CurrencyInfo and C_CurrencyInfo.GetCurrencyListSize
+      and C_CurrencyInfo.GetCurrencyListInfo) then
+    return out
+  end
+  local ok, size = pcall(C_CurrencyInfo.GetCurrencyListSize)
+  if not ok or type(size) ~= "number" then return out end
+  for i = 1, size do
+    local info = safeCall(C_CurrencyInfo.GetCurrencyListInfo, i)
+    if type(info) == "table" and info.name then
+      out[#out + 1] = {
+        id = info.currencyID or info.id,
+        name = info.name,
+        quantity = info.quantity or info.amount or 0,
+      }
+    end
+  end
+  return out
+end
+
+-- 按名称找货币（"青睐" / "favor"）
+function Util.FindCurrencyByKeyword(keyword)
+  local want = tostring(keyword or ""):lower()
+  for _, c in ipairs(Util.CurrencyList()) do
+    local n = tostring(c.name or "")
+    if n:lower():find(want, 1, true) then
+      return c.id, c.name
+    end
+  end
 end
 
 function Util.ListToSet(list)

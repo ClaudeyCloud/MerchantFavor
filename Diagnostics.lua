@@ -149,6 +149,32 @@ function Diagnostics.Collect()
   end
 
   d.settings = MF.db and MF.db.settings or nil
+
+  -- 持有量：青睐货币 + 背包/银行板条箱
+  d.holdings = nil
+  if MF.RefreshHoldings then
+    local h = MF:RefreshHoldings()
+    d.holdings = {
+      favor = h.favor, favorName = h.favorName, currencyID = h.favorCurrencyID,
+      bagTotal = h.bagTotal, bankTotal = h.bankTotal, ready = h.ready,
+    }
+    d.crateHoldings = {}
+    for id, c in pairs(h.crates or {}) do
+      d.crateHoldings[tostring(id)] = { bags = c.bags, bank = c.bank }
+    end
+  end
+  -- 货币清单（用于确认青睐货币 ID）
+  d.currencies = {}
+  if MF.Util and MF.Util.CurrencyList then
+    local list = MF.Util.CurrencyList()
+    d.currencyCount = #list
+    for i, c in ipairs(list) do
+      if i <= 40 then
+        d.currencies[#d.currencies + 1] = { id = c.id, name = c.name, qty = c.quantity }
+      end
+    end
+  end
+
   d.prices = {}
   if MF.Prices and MF.Prices.cache then
     local n = 0
@@ -200,6 +226,11 @@ function Diagnostics.PrintReport(d)
     end
   end
   line("完整数据已写入 MerchantFavorDiag，/reload 后可从 WTF 读取。")
+  if d.holdings then
+    line(("持有：青睐 %s（%s / id=%s）；背包板条箱 %s，银行 %s"):format(
+      tostring(d.holdings.favor), tostring(d.holdings.favorName), tostring(d.holdings.currencyID),
+      tostring(d.holdings.bagTotal), tostring(d.holdings.bankTotal)))
+  end
 end
 
 function Diagnostics.Save()
