@@ -75,14 +75,19 @@ function(addon)
   MF.Engine:Recompute()
   local row = MF.Engine.rows[1]
   assert(row.crateID == 248703, "row should be 248703")
-  assert(row.bagCrates == 2, "row.bagCrates should be 2")
-  assert(row.total == 100, "with free crate row total should be 100, got " .. tostring(row.total))
-  assert(math.abs(row.gpf - 10) < 0.001, "gpf should be 10, got " .. tostring(row.gpf))
+  -- 排行必须保持市场价口径，不受背包影响
+  assert(row.total == 150, "ranking must stay market-based, got " .. tostring(row.total))
+  assert(math.abs(row.gpf - 15) < 0.001, "ranking gpf should stay 15, got " .. tostring(row.gpf))
+  -- 主界面方案（ignoreBag）金额也不变
+  local preview = MF.Engine:BuildPlan({ targetFavor = 30, ignoreBag = true })
+  assert(preview.totalCost == 450, "preview should be market price, got " .. tostring(preview.totalCost))
+  assert((preview.ownCrates or 0) == 0, "preview must not consume bag crates")
 
   local plan1 = MF.Engine:BuildPlan({ targetFavor = 30 })
   local e1 = plan1.entries[1]
   assert(e1.count == 3 and e1.ownCrates == 2 and e1.buyCrates == 1, "bag-crate entry wrong")
   assert(plan1.totalCost == 350, "cost should be 350, got " .. tostring(plan1.totalCost))
+  assert(plan1.marketCost == 450, "marketCost should be 450, got " .. tostring(plan1.marketCost))
   assert(plan1.ownCrates == 2, "plan.ownCrates should be 2")
   local items1 = MF.Purchase:PlanToItems(plan1)
   assert(findItem(items1, 248703).qty == 1, "should buy only 1 crate")

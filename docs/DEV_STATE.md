@@ -65,6 +65,8 @@ python tools\analyze_prices.py --level 28 --target 100   # 用真实 SavedVariab
 2. 青睐值校准（`/mf favor <ID> <点数>`）；考虑交箱自动校准。
 3. 核对 Auctionator 参考价是否整组价（当前标 `~` 且不进方案）。
 4. **背包抵扣（已实现）**：`useBagCrates` / `useBagMaterials` 两个勾选（底部「一键购买」下方，默认关）。
-   Engine 在 Recompute/BuildPlan 里扣背包：箱子按 0 金算边际、材料先扣再买；`plan.materials` 变成**净采购量**，
-   `Purchase:PlanToItems` 直接用它（别再按 entries 重算，否则会重复买）。测试：`tools/test_bagstock.py`。
+   **排行始终用市场价**（`Recompute` 不看背包）；抵扣只发生在 `BuildPlan`：箱子按 0 金算、材料先扣再买，
+   `plan.materials` 变成**净采购量**，`plan.marketCost` 记原价。主界面方案传 `ignoreBag=true` 显示市场口径，
+   实付金额只在「一键购买」确认框里显示（含「原价 → 实付」对比）。
+   `Purchase:PlanToItems` 直接吃 `plan.materials`（别再按 entries 重算，否则会重复买）。测试：`tools/test_bagstock.py`。
 5. 可选：配方目标规划、工匠文书/声望、价格历史。

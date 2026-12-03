@@ -598,15 +598,27 @@ function Purchase:Start(plan)
     MF:Print("|cffff5555确认框模块未加载（Confirm.lua），请完全退出游戏重启后再试。|r")
     return false
   end
+
+  local lines = {
+    priceLine,
+    budget > 0 and ("预算上限：%s。"):format(money(budget)) or "预算：不限。",
+    { text = ("价格保护：单项实际单价比计划价上浮不超过 %.0f%% 时自动继续；"):format(tol) },
+    { text = "超过则暂停并弹两次确认（涨幅、剩余数量、多花多少）；预计总额超出预算会直接停止。" },
+  }
+  local bagCrates = plan.ownCrates or 0
+  local bagMats = plan.bagMatUsed or 0
+  if bagCrates > 0 or bagMats > 0 then
+    lines[#lines + 1] = {
+      text = ("背包抵扣：板条箱 %d 个、材料 %d 件；原价 %s → 实付 %s"):format(
+        bagCrates, bagMats, money(plan.marketCost or planTotal), money(planTotal)),
+      color = MF.Confirm.COLOR.gold,
+    }
+  end
+  lines[#lines + 1] = { text = "确认后会真实下单，购买不可撤销。", color = MF.Confirm.COLOR.gold }
+
   MF.Confirm:Ask{
     title = "一键购买确认",
-    lines = {
-      priceLine,
-      budget > 0 and ("预算上限：%s。"):format(money(budget)) or "预算：不限。",
-      { text = ("价格保护：单项实际单价比计划价上浮不超过 %.0f%% 时自动继续；"):format(tol) },
-      { text = "超过则暂停并弹两次确认（涨幅、剩余数量、多花多少）；预计总额超出预算会直接停止。" },
-      { text = "确认后会真实下单，购买不可撤销。", color = MF.Confirm.COLOR.gold },
-    },
+    lines = lines,
     buttons = {
       { text = "确认购买", onClick = function() self:_begin(payload) end },
       { text = "取消" },

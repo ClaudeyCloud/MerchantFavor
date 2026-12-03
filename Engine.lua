@@ -22,9 +22,6 @@ function Engine:Recompute()
   local playerLevel = UnitLevel("player") or 1
   local rows = {}
   self.usableCount, self.totalCount = 0, 0
-  local Holdings = MF.Holdings
-  local bagCratesOn = MF:Setting("useBagCrates")
-  local bagMatsOn = MF:Setting("useBagMaterials")
 
   for crateID, crate in pairs(MF.Data.crates) do
     self.totalCount = self.totalCount + 1
@@ -53,38 +50,21 @@ function Engine:Recompute()
       row.crateMin = crateMeta and crateMeta.minUnit or nil
       row.crateDepth = crateMeta and crateMeta.depth or nil
 
-      -- 背包抵扣：有存货的箱子按「箱体 0 金」算边际成本（只花材料钱）
-      local bagCrates = 0
-      if bagCratesOn and Holdings and Holdings.crates then
-        local hc = Holdings.crates[crateID]
-        bagCrates = hc and hc.bags or 0
-      end
-      row.bagCrates = bagCrates
-      local crateUnitEff = crateUnit
-      if bagCrates > 0 then crateUnitEff = 0 end
-      row.crateUnitEff = crateUnitEff
-
+      -- 排行一律用市场价：背包持有只影响采购与确认框，不参与排名
       local bestTotal, bestIndex
       for oi, option in ipairs(crate.options) do
         local oc = self:GetOptionCost(option)
-        local matBag = 0
-        if bagMatsOn and Holdings and Holdings.materials then
-          matBag = Holdings.materials[option[2]] or 0
-        end
-        local freeQty = math.min(matBag, option[1])
         local opt = {
           index = oi,
           qty = option[1],
           matID = option[2],
           matName = MF.Util.ItemName(option[2]),
           matUnit = oc and oc.unit,
-          matCost = oc and ((option[1] - freeQty) * oc.unit),
-          matCostFull = oc and oc.cost,
-          matFree = freeQty,
+          matCost = oc and oc.cost,
           valid = oc ~= nil and crateUnit ~= nil,
         }
         if opt.valid then
-          opt.total = opt.matCost + crateUnitEff
+          opt.total = opt.matCost + crateUnit
           opt.gpf = opt.total / favor
           if not bestTotal or opt.total < bestTotal then
             bestTotal = opt.total
@@ -194,15 +174,16 @@ function Engine:BuildPlan(opts)
     plan.usingReference = true
   end
 
-  -- 背包库存池（只在勾选时启用；按箱/按材料分别消耗）
+  -- 背包库存池（只在勾选且未要求忽略时启用；按箱/按材料分别消耗）
+  local ignoreBag = opts.ignoreBag and true or false
   local Holdings = MF.Holdings
   local cratesLeft, matsLeft = {}, {}
-  if MF:Setting("useBagCrates") and Holdings and Holdings.crates then
+  if not ignoreBag and MF:Setting("useBagCrates") and Holdings and Holdings.crates then
     for id, c in pairs(Holdings.crates) do
       if c.bags and c.bags > 0 then cratesLeft[id] = c.bags end
     end
   end
-  if MF:Setting("useBagMaterials") and Holdings and Holdings.materials then
+  if not ignoreBag and MF:Setting("useBagMaterials") and Holdings and Holdings.materials then
     for id, n in pairs(Holdings.materials) do
       if n and n > 0 then matsLeft[id] = n end
     end
@@ -223,6 +204,29 @@ function Engine:BuildPlan(opts)
       avail = r.crateQty + ownedLeft
     end
     local count = math.min(need, avail, maxCrates - plan.crateCount)
+
+    -- 用背包库存重算这个箱子的最优材料方案（背包材料多的组合可能更便宜）
+    local function evalOption(o, n)
+      if not o or not o.valid then return nil end
+      local freeC = math.min(ownedLeft, n)
+      local paidC = n - freeC
+      local qtyTotal = o.qty * n
+      local freeM = math.min(matsLeft[o.matID] or 0, qtyTotal)
+      local buyM = qtyTotal - freeM
+      local cost = paidC * (r.crateUnit or 0) + buyM * (o.matUnit or 0)
+      return cost, freeC, freeM
+    end
+
+    if count > 0 then
+      local bestOpt, bestCost = opt, evalOption(opt, count) or math.huge
+      for _, o in ipairs(r.options) do
+        local c = evalOption(o, count)
+        if c and c < bestCost then
+          bestOpt, bestCost = o, c
+        end
+      end
+      opt = bestOpt
+    end
 
     -- 一次算清：背包箱子抵扣 / 背包材料抵扣后的实际花费
     local function costOf(n)
@@ -259,6 +263,7 @@ function Engine:BuildPlan(opts)
       }
       plan.entries[#plan.entries + 1] = entry
       plan.totalCost = plan.totalCost + cost
+      plan.marketCost = (plan.marketCost or 0) + count * ((r.crateUnit or 0) + (opt.matCost or 0))
       plan.totalFavor = plan.totalFavor + entry.favor
       plan.crateCount = plan.crateCount + count
       plan.ownCrates = (plan.ownCrates or 0) + freeC

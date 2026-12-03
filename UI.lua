@@ -349,7 +349,11 @@ end
 
 function UI:RenderPlan()
   if not planText or not targetBox then return end
-  local plan = MF.Engine:BuildPlan({ targetFavor = tonumber(targetBox:GetText()) or MF:Setting("targetFavor") })
+  -- 主界面方案按市场价展示（排行口径一致）；背包抵扣后的实付金额只在一键购买确认框里显示
+  local plan = MF.Engine:BuildPlan({
+    targetFavor = tonumber(targetBox:GetText()) or MF:Setting("targetFavor"),
+    ignoreBag = true,
+  })
   local lines = {}
   if not plan or not plan.entries or #plan.entries == 0 then
     lines[#lines + 1] = "|cffffaa00" .. (plan and plan.reason or "无法生成方案") .. "|r"
@@ -364,6 +368,9 @@ function UI:RenderPlan()
     end
     if (plan.bagMatUsed or 0) > 0 then
       lines[#lines + 1] = ("|cff99ffcc使用背包中的材料 %d 件|r"):format(plan.bagMatUsed)
+    end
+    if MF:Setting("useBagCrates") or MF:Setting("useBagMaterials") then
+      lines[#lines + 1] = "|cff99ffcc已启用背包抵扣：实付金额见「一键购买」的确认框|r"
     end
     for _, e in ipairs(plan.entries) do
       lines[#lines + 1] = ("%s ×%d（%d 青睐）"):format(trimCrateName(e.crate.name), e.count, e.favor)
